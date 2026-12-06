@@ -1,71 +1,152 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="id">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>WARUNG DIMENSI: SENDAL TERBANG</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tebak Kata — Duel 2 Pemain</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
-:root{--ink:#17142b;--pink:#ff5da2;--cyan:#57e7ef;--yellow:#ffe66d}
-*{box-sizing:border-box}
-body{margin:0;min-height:100vh;background:radial-gradient(circle at 20% 10%,#5540a5 0,#211c4c 38%,#111126 100%);color:white;font-family:system-ui,Arial,sans-serif;display:grid;place-items:center;padding:16px;overflow-x:hidden}
-.game{width:min(760px,100%);background:#201d3fee;border:2px solid #ffffff2b;border-radius:26px;padding:18px;box-shadow:0 20px 70px #0008}
-header{text-align:center}
-h1{font-size:clamp(25px,6vw,43px);margin:4px 0;color:var(--yellow);text-shadow:3px 3px 0 #ed4c9c;line-height:1.1}
-.subtitle{opacity:.8;margin:8px 0 15px}
-.stats{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:12px 0}
-.stat{background:#ffffff12;border:1px solid #ffffff24;border-radius:13px;padding:9px 14px;font-weight:800}
-#arena{height:390px;position:relative;overflow:hidden;border-radius:19px;border:2px solid #ffffff35;background:linear-gradient(180deg,#30245d,#171a3c);touch-action:manipulation}
-#arena:before{content:"";position:absolute;inset:0;background-image:linear-gradient(#ffffff0b 1px,transparent 1px),linear-gradient(90deg,#ffffff0b 1px,transparent 1px);background-size:32px 32px;pointer-events:none}
-#target{position:absolute;border:0;background:transparent;font-size:54px;cursor:pointer;filter:drop-shadow(0 5px 4px #0008);transform:translate(-50%,-50%);user-select:none;transition:transform .08s}
-#target:active{transform:translate(-50%,-50%) scale(.8)}
-#message{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;font-size:clamp(19px,4vw,28px);font-weight:900;text-shadow:0 3px 10px #000;pointer-events:none}
-.controls{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:15px}
-button.action{border:0;border-radius:13px;padding:12px 20px;font-weight:900;font-size:16px;background:var(--yellow);color:#241b44;cursor:pointer;box-shadow:0 4px 0 #b98e30}
-button.action.secondary{background:var(--cyan);box-shadow:0 4px 0 #258e9a}
-.help{text-align:center;opacity:.75;font-size:13px;margin:13px 0 2px}
-#toast{min-height:26px;text-align:center;color:var(--cyan);font-weight:800;margin-top:9px}
-@media(max-width:500px){#arena{height:340px}.game{padding:13px}.stat{padding:8px 10px;font-size:14px}}
+:root{--bg:#090d18;--panel:#121a2c;--panel2:#1a2540;--line:#293653;--txt:#f4f7ff;--muted:#a8b4cc;--a:#70d6ff;--b:#b58cff;--good:#4ade80;--bad:#fb7185}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 15% 0,#1a2d50 0,transparent 35%),var(--bg);color:var(--txt);font:15px system-ui,Arial;min-height:100vh}
+main{width:min(960px,100%);margin:auto;padding:22px 16px 48px}.brand{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}.brand h1{font-size:clamp(24px,5vw,34px);margin:0}.tag{color:var(--a);font-size:12px;letter-spacing:2px;font-weight:800}
+.card{background:linear-gradient(145deg,#151f35,#101728);border:1px solid var(--line);border-radius:20px;padding:20px;margin:14px 0;box-shadow:0 14px 40px #0005}
+h2{font-size:19px;margin:0 0 14px}h3{font-size:16px;margin:0 0 8px}p{color:var(--muted);line-height:1.55}.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:0}
+input,button{font:inherit;border-radius:12px;padding:13px 14px}input{width:100%;background:#0b1221;border:1px solid #354463;color:white;outline:none}input:focus{border-color:var(--a)}
+button{border:0;background:linear-gradient(100deg,#47b8ed,#8b78f5);color:#08111f;font-weight:800;cursor:pointer}button:disabled{opacity:.4;cursor:not-allowed}.secondary{background:#263450;color:#eaf1ff;border:1px solid #405276}.danger{background:#7f2940;color:white}.hidden{display:none!important}.muted{color:var(--muted)}.small{font-size:12px}.status{padding:10px 13px;border-radius:12px;background:#0b1425;border:1px solid var(--line);color:var(--muted);margin:10px 0}
+.players{display:grid;grid-template-columns:1fr 1fr;gap:10px}.player{padding:13px;background:#0b1425;border:1px solid var(--line);border-radius:14px}.player strong{display:block;margin-bottom:4px}.pill{display:inline-block;padding:5px 9px;border-radius:99px;background:#243553;color:#b9e7ff;font-size:11px;font-weight:800}
+.topstats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.stat{background:#0b1425;border:1px solid var(--line);padding:12px;border-radius:14px;text-align:center}.stat b{font-size:23px;display:block}.timer{font-variant-numeric:tabular-nums;color:var(--a)}
+.wordbox{font-size:26px;letter-spacing:2px;text-align:center;padding:20px;border:1px dashed #6682b6;border-radius:14px;background:#0b1425;font-weight:900}
+.answers{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}.answers button{min-height:55px}.announce{padding:18px;border-radius:16px;background:#172845;border:1px solid #42628d;text-align:center;font-size:18px;font-weight:800;margin:12px 0}
+.feed{max-height:170px;overflow:auto;font-size:13px;color:var(--muted)}.feed div{padding:7px 0;border-bottom:1px solid #26334d}
+@media(max-width:560px){main{padding:16px 12px}.card{padding:16px}.topstats{grid-template-columns:repeat(3,1fr)}.stat b{font-size:19px}.players{grid-template-columns:1fr 1fr}}
 </style>
 </head>
-<body>
-<main class="game">
-<header>
-<h1>🩴 WARUNG DIMENSI 🌀</h1>
-<div class="subtitle">Misi: tangkap sendal yang kabur sebelum dia jadi presiden galaksi.</div>
-</header>
-<div class="stats">
-<div class="stat">⭐ Skor: <span id="score">0</span></div>
-<div class="stat">⏳ Waktu: <span id="time">30</span>s</div>
-<div class="stat">🏆 Rekor: <span id="best">0</span></div>
-</div>
-<section id="arena" aria-label="Area permainan">
-<div id="message">Tekan MULAI untuk memulai kekacauan.</div>
-<button id="target" aria-label="Tangkap sendal" hidden>🩴</button>
+<body><main>
+<header class="brand"><div><div class="tag">DUEL • 2 PEMAIN</div><h1>TEBAK KATA</h1></div><span class="pill">3.000 KATA • SUPABASE</span></header>
+<section id="authCard" class="card">
+<h2>Masuk / Daftar</h2><p>Gunakan email dan kata sandi untuk masuk. Kedua pemain harus memiliki akun.</p>
+<div class="row"><input id="email" type="email" placeholder="Email" autocomplete="email"><input id="password" type="password" placeholder="Kata sandi" autocomplete="current-password"></div>
+<div class="row" style="margin-top:10px"><button id="loginBtn">Masuk</button><button id="signupBtn" class="secondary">Daftar akun</button></div><div id="authMsg" class="status">Belum masuk.</div>
 </section>
-<div class="controls">
-<button class="action" id="start">MULAI KEKACAUAN</button>
-<button class="action secondary" id="sound">🔊 Suara: ON</button>
+<section id="lobby" class="hidden">
+<div class="card"><div class="row" style="align-items:center"><div><h2>Lobby</h2><p id="userLabel" class="small"></p></div><button id="logoutBtn" class="secondary" style="flex:0 0 auto">Keluar</button></div>
+<div class="row"><button id="createBtn">Buat Room</button><input id="roomCode" placeholder="Kode room"><button id="joinBtn" class="secondary">Gabung</button></div>
+<div id="roomInfo" class="status">Buat room baru atau gabung dengan kode teman.</div>
+<div id="playersBox" class="players hidden"><div class="player" id="slot1">Pemain 1</div><div class="player" id="slot2">Menunggu pemain 2</div></div>
+<div class="row" style="margin-top:12px"><button id="startBtn" disabled>Mulai permainan</button><button id="leaveBtn" class="secondary">Keluar room</button></div>
+<p class="small">Host hanya dapat memulai jika room berisi tepat 2 pemain. Kode room dibagikan kepada pemain kedua.</p></div>
+</section>
+<section id="game" class="hidden">
+<div class="card">
+<div class="row" style="align-items:center"><div><div class="tag">PERTANDINGAN AKTIF</div><h2 id="phaseTitle">Fase 1 • Bertanya</h2></div><span class="pill timer" id="timer">01:00</span></div>
+<div class="topstats"><div class="stat"><span class="small">Skor kamu</span><b id="myScore">0</b></div><div class="stat"><span class="small">Skor lawan</span><b id="oppScore">0</b></div><div class="stat"><span class="small">Target menang</span><b>10</b></div></div>
+<div class="status" id="roleStatus">Memuat peran…</div>
+<div id="guideWord" class="hidden"><p class="small">KATA RAHASIA (hanya pengarah)</p><div class="wordbox" id="secretWord"></div></div>
+<div id="guessPanel" class="hidden">
+<div id="announcement" class="announce hidden" aria-live="polite"></div>
+<label class="small">Jawaban tebakan (boleh diisi kapan saja)</label><div class="row"><input id="answerInput" placeholder="Tulis tebakanmu…"><button id="answerBtn">Kirim jawaban</button></div>
+<div style="height:10px"></div><label class="small">Pertanyaan untuk pengarah</label><div class="row"><input id="questionInput" placeholder="Contoh: Apakah benda ini hidup?"><button id="questionBtn" class="secondary">Kirim pertanyaan</button></div>
 </div>
-<div id="toast">Petunjuk: klik atau sentuh sendal. Jangan sentuh tahu bulat palsu! (serius)</div>
-<p class="help">Setiap 5 tangkapan, arena makin cepat. Benda bonus memberi +5, benda jebakan mengurangi 2 skor.</p>
+<div id="guidePanel" class="hidden"><p id="questionReceived" class="status">Menunggu pertanyaan dari penebak…</p><h3>Pilih arahan</h3><div class="answers">
+<button data-guide="Ya">Ya</button><button data-guide="Tidak">Tidak</button><button data-guide="Bisa jadi">Bisa jadi</button><button data-guide="Mungkin">Mungkin</button><button data-guide="Tidak tahu">Tidak tahu</button></div></div>
+<div id="waitingPanel" class="hidden status">Menunggu pemain lain…</div>
+<div id="resultPanel" class="hidden"><div class="announce" id="resultText"></div></div>
+</div>
+<div class="card"><h3>Riwayat ronde</h3><div class="feed" id="feed">Belum ada aktivitas.</div></div>
+</section>
+<div id="globalMsg" class="status hidden"></div>
 </main>
 <script>
-const arena=document.querySelector('#arena'),target=document.querySelector('#target');
-const scoreEl=document.querySelector('#score'),timeEl=document.querySelector('#time'),bestEl=document.querySelector('#best');
-const message=document.querySelector('#message'),startBtn=document.querySelector('#start'),soundBtn=document.querySelector('#sound'),toast=document.querySelector('#toast');
-let score=0,time=30,running=false,timer=null,mover=null,sound=true,level=0;
-let best=Number(localStorage.getItem('sendalBest')||0);bestEl.textContent=best;
-const things=[{e:'🩴',p:65,n:'SENDAL DIMENSI'},{e:'🍩',p:15,n:'DONAT ANTIGRAVITASI'},{e:'🐸',p:10,n:'KODOK MAGANG'},{e:'💣',p:10,n:'BOM TAHU BULAT'}];
-function beep(freq=550,duration=.07){if(!sound)return;try{const c=new (window.AudioContext||window.webkitAudioContext)();const o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.value=freq;g.gain.value=.06;o.start();g.gain.exponentialRampToValueAtTime(.001,c.currentTime+duration);o.stop(c.currentTime+duration)}catch(e){}}
-function place(){if(!running)return;let x=35+Math.random()*(arena.clientWidth-70),y=45+Math.random()*(arena.clientHeight-90);target.style.left=x+'px';target.style.top=y+'px';
-let r=Math.random()*100,chosen=things[0];for(const t of things){r-=t.p;if(r<=0){chosen=t;break}}
-target.textContent=chosen.e;target.dataset.name=chosen.n;target.dataset.bad=chosen.e==='💣'?'1':'0';target.dataset.bonus=chosen.e==='🍩'?'1':'0';
+const SUPABASE_URL = 'https://dyouqajqvwyxgeqqphdr.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_3QuyoHQ75eEdszKfnscWxQ_MsuklUcy';
+const db = window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+const $=id=>document.getElementById(id);
+let user=null, room=null, players=[], game=null, channel=null, timerInt=null, localDeadline=null, busy=false;
+const words=[]; // Kata dipilih acak dari bank 3.000 kata di Supabase.
+function msg(t){$('globalMsg').textContent=t;$('globalMsg').classList.remove('hidden')}
+function authMsg(t){$('authMsg').textContent=t}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function isHost(){return room&&room.host_id===user.id}
+function myPlayer(){return players.find(p=>p.user_id===user?.id)}
+function opponent(){return players.find(p=>p.user_id!==user?.id)}
+function myRole(){return game?.roles?.[user?.id]}
+function showAuth(){ $('authCard').classList.remove('hidden');$('lobby').classList.add('hidden');$('game').classList.add('hidden')}
+function showLobby(){ $('authCard').classList.add('hidden');$('lobby').classList.remove('hidden');$('game').classList.add('hidden');$('userLabel').textContent=user.email||user.id}
+function showGame(){ $('authCard').classList.add('hidden');$('lobby').classList.add('hidden');$('game').classList.remove('hidden')}
+async function call(fn,args){const {data,error}=await db.rpc(fn,args);if(error)throw error;return data}
+async function refreshRoom(){
+ if(!room)return;
+ const [{data:r,error:re},{data:p,error:pe}]=await Promise.all([
+ db.from('tw_rooms').select('*').eq('id',room.id).single(),
+ db.from('tw_players').select('*').eq('room_id',room.id).order('joined_at')
+ ]);
+ if(re)throw re;if(pe)throw pe;room=r;players=p||[];
+ $('roomInfo').innerHTML=`Kode room: <b style="color:#70d6ff;letter-spacing:2px">${esc(room.code)}</b> · ${players.length}/2 pemain`;
+ $('playersBox').classList.remove('hidden');
+ $('slot1').innerHTML=players[0]?`<strong>${esc(players[0].display_name)}</strong><span class="pill">${players[0].user_id===room.host_id?'HOST':'PEMAIN'}</span>`:'Menunggu…';
+ $('slot2').innerHTML=players[1]?`<strong>${esc(players[1].display_name)}</strong><span class="pill">PEMAIN</span>`:'<span class="muted">Menunggu pemain kedua…</span>';
+ $('startBtn').disabled=!(isHost()&&players.length===2&&room.status==='waiting');
+ if(room.status==='playing'||room.status==='finished'){await refreshGame()}
 }
-function end(){running=false;clearInterval(timer);clearInterval(mover);target.hidden=true;message.style.display='grid';message.innerHTML=`WAKTU HABIS!<br>Skor kamu: ${score}<br>${score>=20?'Kamu resmi jadi Menteri Sendal.':'Sendalnya kabur ke dimensi sebelah.'}`;startBtn.textContent='MAIN LAGI';if(score>best){best=score;localStorage.setItem('sendalBest',best);bestEl.textContent=best}beep(220,.3)}
-function start(){clearInterval(timer);clearInterval(mover);score=0;time=30;level=0;running=true;scoreEl.textContent=score;timeEl.textContent=time;message.style.display='none';target.hidden=false;startBtn.textContent='ULANGI';toast.textContent='KEJAR DIA!';place();timer=setInterval(()=>{time--;timeEl.textContent=time;if(time<=0)end()},1000);mover=setInterval(place,850)}
-target.addEventListener('click',()=>{if(!running)return;let bad=target.dataset.bad==='1',bonus=target.dataset.bonus==='1';score+=bad?-2:bonus?5:1;score=Math.max(0,score);scoreEl.textContent=score;toast.textContent=bad?'💥 Itu bom tahu bulat! -2':'✨ '+target.dataset.name+' tertangkap!';beep(bad?180:bonus?900:620);if(score>0&&score%5===0&&score!==level){level=score;mover&&clearInterval(mover);mover=setInterval(place,Math.max(260,850-score*12));toast.textContent+=' LEVEL MAKIN NGACO!'}place()});
-startBtn.addEventListener('click',start);
-soundBtn.addEventListener('click',()=>{sound=!sound;soundBtn.textContent=sound?'🔊 Suara: ON':'🔇 Suara: OFF';if(sound)beep()});
-</script>
-</body>
-</html>
+async function refreshGame(){
+ const {data:g,error}=await db.from('tw_games').select('*').eq('room_id',room.id).single();
+ if(error){if(error.code!=='PGRST116')throw error;return}
+ game=g;try{const {data:w,error:we}=await db.rpc('tw_get_secret_word',{p_room_id:room.id});game.secret_word=(!we&&w)?w:null}catch(_){game.secret_word=null}renderGame();
+}
+function addFeed(t){const el=document.createElement('div');el.textContent=t;$('feed').prepend(el)}
+function renderGame(){
+ if(!game)return;showGame();
+ const role=myRole(), guesser=role==='guesser', phase=game.phase;
+ $('phaseTitle').textContent=game.status==='finished'?'Permainan selesai':({1:'Fase 1 • Bertanya',2:'Fase 2 • Arahan',3:'Fase 3 • Tebak lagi',4:'Hasil jawaban',5:'Tukar peran'}[phase]||'Permainan');
+ $('myScore').textContent=game.scores?.[user.id]??0;$('oppScore').textContent=game.scores?.[opponent()?.user_id]??0;
+ $('roleStatus').textContent=game.status==='finished'?'Pertandingan selesai.':`Peran kamu: ${guesser?'PENEBak':'PENGARAH'} · Ronde ${game.round_no}`;
+ $('guideWord').classList.toggle('hidden',!(role==='guide'&&game.status==='playing'));
+ $('secretWord').textContent=role==='guide'?game.secret_word:'';
+ $('guessPanel').classList.toggle('hidden',!(guesser&&[1,2,3].includes(phase)&&game.status==='playing'));
+ $('guidePanel').classList.toggle('hidden',!(role==='guide'&&phase===2&&game.status==='playing'));
+ $('waitingPanel').classList.toggle('hidden',!(game.status==='playing'&&((guesser&&phase===2)||(role==='guide'&&phase===1))));
+ $('resultPanel').classList.toggle('hidden',!(phase===4||game.status==='finished'));
+ $('resultText').textContent=game.status==='finished'?`${game.winner_id===user.id?'KAMU MENANG!':'KAMU KALAH!'} Skor akhir: ${game.scores?.[user.id]??0} – ${game.scores?.[opponent()?.user_id]??0}`:(game.last_result||'');
+ $('questionReceived').textContent=game.question?`Pertanyaan: “${game.question}”`:'Menunggu pertanyaan dari penebak…';
+ $('answerInput').value='';$('questionInput').value='';
+ if(game.phase===2&&game.last_hint){announceHint(game.last_hint,false)}
+ startTimer();
+}
+function announceHint(h,voice=true){
+ $('announcement').textContent=`ARAHAN PENGARAH: ${h}`;$('announcement').classList.remove('hidden');
+ if(voice&&'speechSynthesis'in window){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(`Arahan pengarah. ${h}`);u.lang='id-ID';u.rate=.95;speechSynthesis.speak(u)}
+}
+function startTimer(){
+ clearInterval(timerInt);const end=new Date(game.phase_ends_at).getTime();
+ const tick=()=>{let left=Math.max(0,Math.ceil((end-Date.now())/1000));$('timer').textContent=`${String(Math.floor(left/60)).padStart(2,'0')}:${String(left%60).padStart(2,'0')}`;if(left===0){clearInterval(timerInt);if(isHost())advanceTimeout().catch(e=>msg(e.message))}};
+ tick();timerInt=setInterval(tick,500);
+}
+async function advanceTimeout(){
+ if(busy||!game||game.status!=='playing')return;busy=true;
+ try{await call('tw_advance_timeout',{p_room_id:room.id,p_game_id:game.id})}catch(e){if(!String(e.message).includes('not due'))msg(e.message)}finally{busy=false}
+}
+async function subscribeRoom(){
+ if(channel)await db.removeChannel(channel);
+ channel=db.channel('room-'+room.id)
+ .on('postgres_changes',{event:'*',schema:'public',table:'tw_players',filter:`room_id=eq.${room.id}`},()=>refreshRoom().catch(e=>msg(e.message)))
+ .on('postgres_changes',{event:'*',schema:'public',table:'tw_rooms',filter:`id=eq.${room.id}`},()=>refreshRoom().catch(e=>msg(e.message)))
+ .on('postgres_changes',{event:'*',schema:'public',table:'tw_games',filter:`room_id=eq.${room.id}`},payload=>{if(payload.new){game=payload.new;refreshGame().catch(e=>msg(e.message));if(payload.new.last_hint&&payload.new.last_hint!==payload.old?.last_hint&&myRole()==='guesser')announceHint(payload.new.last_hint,true)}})
+ .subscribe();
+}
+async function enterRoom(r){room=r;await refreshRoom();await subscribeRoom();if(r.status!=='waiting')await refreshGame()}
+async function init(){
+ const {data:{session}}=await db.auth.getSession();user=session?.user||null;
+ if(user){showLobby();const {data}=await db.from('tw_players').select('room_id').eq('user_id',user.id).maybeSingle();if(data){const {data:r}=await db.from('tw_rooms').select('*').eq('id',data.room_id).maybeSingle();if(r)await enterRoom(r)}}else showAuth();
+}
+$('loginBtn').onclick=async()=>{try{const {data,error}=await db.auth.signInWithPassword({email:$('email').value,password:$('password').value});if(error)throw error;user=data.user;showLobby();authMsg('Berhasil masuk.');await init()}catch(e){authMsg(e.message)}};
+$('signupBtn').onclick=async()=>{try{const {data,error}=await db.auth.signUp({email:$('email').value,password:$('password').value});if(error)throw error;authMsg(data.session?'Akun dibuat dan berhasil masuk.':'Akun dibuat. Periksa email untuk konfirmasi, lalu masuk.')}catch(e){authMsg(e.message)}};
+$('logoutBtn').onclick=async()=>{await db.auth.signOut();user=null;room=null;players=[];showAuth()};
+$('createBtn').onclick=async()=>{try{if(room)throw Error('Keluar dari room saat ini terlebih dahulu.');const {data,error}=await db.rpc('tw_create_room',{p_display_name:user.email?.split('@')[0]||'Pemain'});if(error)throw error;await enterRoom(data)}catch(e){msg(e.message)}};
+$('joinBtn').onclick=async()=>{try{if(room)throw Error('Keluar dari room saat ini terlebih dahulu.');const {data,error}=await db.rpc('tw_join_room',{p_code:$('roomCode').value.trim().toUpperCase(),p_display_name:user.email?.split('@')[0]||'Pemain'});if(error)throw error;await enterRoom(data)}catch(e){msg(e.message)}};
+$('startBtn').onclick=async()=>{try{await call('tw_start_game',{p_room_id:room.id})}catch(e){msg(e.message)}};
+$('leaveBtn').onclick=async()=>{try{if(!room)return;await call('tw_leave_room',{p_room_id:room.id});if(channel)await db.removeChannel(channel);channel=null;room=null;players=[];showLobby();$('playersBox').classList.add('hidden');$('roomInfo').textContent='Kamu sudah keluar dari room.'}catch(e){msg(e.message)}};
+$('questionBtn').onclick=async()=>{try{const q=$('questionInput').value.trim();if(!q)throw Error('Tulis pertanyaan terlebih dahulu.');await call('tw_send_question',{p_room_id:room.id,p_question:q});$('questionInput').value=''}catch(e){msg(e.message)}};
+$('answerBtn').onclick=async()=>{try{const a=$('answerInput').value.trim();if(!a)throw Error('Tulis jawaban terlebih dahulu.');await call('tw_submit_answer',{p_room_id:room.id,p_answer:a});$('answerInput').value=''}catch(e){msg(e.message)}};
+document.querySelectorAll('[data-guide]').forEach(b=>b.onclick=async()=>{try{await call('tw_send_hint',{p_room_id:room.id,p_hint:b.dataset.guide})}catch(e){msg(e.message)}});
+db.auth.onAuthStateChange((_event,session)=>{if(!session){user=null;room=null;showAuth()}});
+init().catch(e=>msg(e.message));
+</script></body></html>
