@@ -89,7 +89,7 @@ async function refreshRoom(){
  db.from('tw_players').select('*').eq('room_id',room.id).order('joined_at')
  ]);
  if(re)throw re;if(pe)throw pe;room=r;players=p||[];
- $('roomInfo').innerHTML=`Kode room: <b style="color:#70d6ff;letter-spacing:2px">${esc(room.code)}</b> · ${players.length}/2 pemain`;
+ $('roomInfo').innerHTML=`Kode room: <b style="color:#70d6ff;letter-spacing:2px">${esc(room.code)}</b> · ${players.length}/2 pemain <span id="realtimeStatus" class="small" style="display:block;margin-top:6px">Realtime: menyambungkan…</span>`;
  $('playersBox').classList.remove('hidden');
  $('slot1').innerHTML=players[0]?`<strong>${esc(players[0].display_name)}</strong><span class="pill">${players[0].user_id===room.host_id?'HOST':'PEMAIN'}</span>`:'Menunggu…';
  $('slot2').innerHTML=players[1]?`<strong>${esc(players[1].display_name)}</strong><span class="pill">PEMAIN</span>`:'<span class="muted">Menunggu pemain kedua…</span>';
@@ -133,54 +133,115 @@ async function advanceTimeout(){
  if(busy||!game||game.status!=='playing')return;busy=true;
  try{await call('tw_advance_timeout',{p_room_id:room.id,p_game_id:game.id})}catch(e){if(!String(e.message).includes('not due'))msg(e.message)}finally{busy=false}
 }
-async function subscribeRoom(){
- if(channel)await db.removeChannel(channel);
- channel=db.channel('room-'+room.id)
- .on('postgres_changes',{event:'*',schema:'public',table:'tw_players',filter:`room_id=eq.${room.id}`},()=>refreshRoom().catch(e=>msg(e.message)))
- .on('postgres_changes',{event:'*',schema:'public',table:'tw_rooms',filter:`id=eq.${room.id}`},()=>refreshRoom().catch(e=>msg(e.message)))
- .on('postgres_changes',{event:'*',schema:'public',table:'tw_games',filter:`room_id=eq.${room.id}`},payload=>{if(payload.new){game=payload.new;refreshGame().catch(e=>msg(e.message));if(payload.new.last_hint&&payload.new.last_hint!==payload.old?.last_hint&&myRole()==='guesser')announceHint(payload.new.last_hint,true)}})
- .subscribe();
+function setRealtimeStatus(status, detail='') {
+  const el = $('realtimeStatus');
+  if (el) {
+    el.textContent = detail
+      ? `Realtime: ${status} — ${detail}`
+      : `Realtime: ${status}`;
+  }
+  console.log('[Supabase Realtime]', status, detail);
 }
-function queueRoomRefresh(){
- if(refreshQueued)return;
- refreshQueued=true;
- setTimeout(async()=>{
-  refreshQueued=false;
-  try{await refreshRoom()}catch(e){msg('Gagal menyinkronkan room: '+e.message)}
- },80);
+
+function queueRoomRefresh() {
+  if (refreshQueued) return;
+  refreshQueued = true;
+
+  setTimeout(async () => {
+    refreshQueued = false;
+    try {
+      await refreshRoom();
+    } catch (e) {
+      msg('Gagal memperbarui room: ' + e.message);
+      console.error('[Realtime refreshRoom]', e);
+    }
+  }, 80);
 }
-async function subscribeRoom(){
- if(channel)await db.removeChannel(channel);
- const roomId=room.id;
- let resolveReady,rejectReady;
- const ready=new Promise((resolve,reject)=>{resolveReady=resolve;rejectReady=reject});
- channel=db.channel('room-'+roomId)
-  .on('postgres_changes',{event:'*',schema:'public',table:'tw_players',filter:`room_id=eq.${roomId}`},queueRoomRefresh)
-  .on('postgres_changes',{event:'*',schema:'public',table:'tw_rooms',filter:`id=eq.${roomId}`},queueRoomRefresh)
-  .on('postgres_changes',{event:'*',schema:'public',table:'tw_games',filter:`room_id=eq.${roomId}`},payload=>{
-   queueRoomRefresh();
-   if(payload.new?.last_hint&&payload.new.last_hint!==payload.old?.last_hint&&myRole()==='guesser'){
-    announceHint(payload.new.last_hint,true);
-   }
-  })
-  .subscribe(status=>{
-   if(status==='SUBSCRIBED'){
-    $('roomInfo').dataset.realtime='connected';
-    resolveReady();
-   }else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED'){
-    $('roomInfo').dataset.realtime='disconnected';
-    rejectReady(new Error('Koneksi realtime terputus ('+status+'). Pastikan tabel tw_rooms, tw_players, dan tw_games masuk ke Supabase Realtime serta kebijakan RLS mengizinkan kedua pemain membaca room.'));
-   }
+
+async function subscribeRoom() {
+  if (channel) {
+    await db.removeChannel(channel);
+    channel = null;
+  }
+
+  const roomId = room.id;
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+
+    const timeoutId = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        setRealtimeStatus('gagal tersambung', 'timeout 10 detik');
+        reject(new Error(
+          'Realtime tidak berhasil tersambung dalam 10 detik. Periksa Console dan kebijakan RLS Supabase.'
+        ));
+      }
+    }, 10000);
+
+    channel = db.channel('room-' + roomId)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'tw_players', filter: `room_id=eq.${roomId}` },
+        payload => {
+          console.log('[Realtime tw_players]', payload);
+          queueRoomRefresh();
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'tw_rooms', filter: `id=eq.${roomId}` },
+        payload => {
+          console.log('[Realtime tw_rooms]', payload);
+          queueRoomRefresh();
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'tw_games', filter: `room_id=eq.${roomId}` },
+        payload => {
+          console.log('[Realtime tw_games]', payload);
+          refreshGame().catch(e => {
+            msg('Gagal memperbarui game: ' + e.message);
+            console.error('[Realtime refreshGame]', e);
+          });
+
+          if (
+            payload.new?.last_hint &&
+            payload.new.last_hint !== payload.old?.last_hint &&
+            myRole() === 'guesser'
+          ) {
+            announceHint(payload.new.last_hint, true);
+          }
+        }
+      )
+      .subscribe((status, err) => {
+        console.log('[Realtime status]', status, err || '');
+
+        if (status === 'SUBSCRIBED' && !settled) {
+          settled = true;
+          clearTimeout(timeoutId);
+          setRealtimeStatus('TERHUBUNG');
+          resolve();
+        } else if (
+          ['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(status)
+        ) {
+          setRealtimeStatus('TERPUTUS', err?.message || status);
+          if (!settled) {
+            settled = true;
+            clearTimeout(timeoutId);
+            reject(err || new Error('Realtime gagal: ' + status));
+          }
+        }
+      });
   });
- try{
-  await Promise.race([ready,new Promise((_,reject)=>setTimeout(()=>reject(new Error('Realtime belum merespons. Periksa konfigurasi Supabase Realtime.')),10000))]);
- }catch(e){msg(e.message)}
 }
-async function enterRoom(r){
- room=r;
- await subscribeRoom();
- // Ambil snapshot setelah subscription aktif agar perubahan saat proses gabung tidak terlewat.
- await refreshRoom();
+
+async function enterRoom(r) {
+  room = r;
+  await subscribeRoom();
+  await refreshRoom();
+  setRealtimeStatus('TERHUBUNG');
 }
 async function init(){
  const {data:{session}}=await db.auth.getSession();user=session?.user||null;
