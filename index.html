@@ -60,7 +60,7 @@ const SUPABASE_URL = 'https://dyouqajqvwyxgeqqphdr.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_3QuyoHQ75eEdszKfnscWxQ_MsuklUcy';
 const db = window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
 const $=id=>document.getElementById(id);
-let user=null, room=null, players=[], game=null, channel=null, timerInt=null, localDeadline=null, busy=false;
+let user=null, room=null, players=[], game=null, channel=null, timerInt=null, localDeadline=null, busy=false, refreshQueued=false;
 const words=[]; // Kata dipilih acak dari bank 3.000 kata di Supabase.
 function msg(t){$('globalMsg').textContent=t;$('globalMsg').classList.remove('hidden')}
 function authMsg(t){$('authMsg').textContent=t}
@@ -72,7 +72,16 @@ function myRole(){return game?.roles?.[user?.id]}
 function showAuth(){ $('authCard').classList.remove('hidden');$('lobby').classList.add('hidden');$('game').classList.add('hidden')}
 function showLobby(){ $('authCard').classList.add('hidden');$('lobby').classList.remove('hidden');$('game').classList.add('hidden');$('userLabel').textContent=user.email||user.id}
 function showGame(){ $('authCard').classList.add('hidden');$('lobby').classList.add('hidden');$('game').classList.remove('hidden')}
-async function call(fn,args){const {data,error}=await db.rpc(fn,args);if(error)throw error;return data}
+async function call(fn,args){
+ const {data,error}=await db.rpc(fn,args);
+ if(error){
+  if(error.message?.includes('jsonb ->> uuid')){
+   throw new Error('Kesalahan SQL di fungsi '+fn+': operator JSONB membutuhkan key bertipe text. Perbaiki akses roles/data JSONB dengan auth.uid()::text (contoh: roles ->> (auth.uid()::text)).');
+  }
+  throw error;
+ }
+ return data;
+}
 async function refreshRoom(){
  if(!room)return;
  const [{data:r,error:re},{data:p,error:pe}]=await Promise.all([
@@ -132,7 +141,47 @@ async function subscribeRoom(){
  .on('postgres_changes',{event:'*',schema:'public',table:'tw_games',filter:`room_id=eq.${room.id}`},payload=>{if(payload.new){game=payload.new;refreshGame().catch(e=>msg(e.message));if(payload.new.last_hint&&payload.new.last_hint!==payload.old?.last_hint&&myRole()==='guesser')announceHint(payload.new.last_hint,true)}})
  .subscribe();
 }
-async function enterRoom(r){room=r;await refreshRoom();await subscribeRoom();if(r.status!=='waiting')await refreshGame()}
+function queueRoomRefresh(){
+ if(refreshQueued)return;
+ refreshQueued=true;
+ setTimeout(async()=>{
+  refreshQueued=false;
+  try{await refreshRoom()}catch(e){msg('Gagal menyinkronkan room: '+e.message)}
+ },80);
+}
+async function subscribeRoom(){
+ if(channel)await db.removeChannel(channel);
+ const roomId=room.id;
+ let resolveReady,rejectReady;
+ const ready=new Promise((resolve,reject)=>{resolveReady=resolve;rejectReady=reject});
+ channel=db.channel('room-'+roomId)
+  .on('postgres_changes',{event:'*',schema:'public',table:'tw_players',filter:`room_id=eq.${roomId}`},queueRoomRefresh)
+  .on('postgres_changes',{event:'*',schema:'public',table:'tw_rooms',filter:`id=eq.${roomId}`},queueRoomRefresh)
+  .on('postgres_changes',{event:'*',schema:'public',table:'tw_games',filter:`room_id=eq.${roomId}`},payload=>{
+   queueRoomRefresh();
+   if(payload.new?.last_hint&&payload.new.last_hint!==payload.old?.last_hint&&myRole()==='guesser'){
+    announceHint(payload.new.last_hint,true);
+   }
+  })
+  .subscribe(status=>{
+   if(status==='SUBSCRIBED'){
+    $('roomInfo').dataset.realtime='connected';
+    resolveReady();
+   }else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED'){
+    $('roomInfo').dataset.realtime='disconnected';
+    rejectReady(new Error('Koneksi realtime terputus ('+status+'). Pastikan tabel tw_rooms, tw_players, dan tw_games masuk ke Supabase Realtime serta kebijakan RLS mengizinkan kedua pemain membaca room.'));
+   }
+  });
+ try{
+  await Promise.race([ready,new Promise((_,reject)=>setTimeout(()=>reject(new Error('Realtime belum merespons. Periksa konfigurasi Supabase Realtime.')),10000))]);
+ }catch(e){msg(e.message)}
+}
+async function enterRoom(r){
+ room=r;
+ await subscribeRoom();
+ // Ambil snapshot setelah subscription aktif agar perubahan saat proses gabung tidak terlewat.
+ await refreshRoom();
+}
 async function init(){
  const {data:{session}}=await db.auth.getSession();user=session?.user||null;
  if(user){showLobby();const {data}=await db.from('tw_players').select('room_id').eq('user_id',user.id).maybeSingle();if(data){const {data:r}=await db.from('tw_rooms').select('*').eq('id',data.room_id).maybeSingle();if(r)await enterRoom(r)}}else showAuth();
