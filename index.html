@@ -62,6 +62,8 @@ const SUPABASE_ANON_KEY = 'sb_publishable_3QuyoHQ75eEdszKfnscWxQ_MsuklUcy';
 const db = window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
 const $=id=>document.getElementById(id);
 let user=null, room=null, players=[], game=null, channel=null, timerInt=null, localDeadline=null, busy=false, refreshQueued=false;
+// Menyimpan arahan terakhir yang sudah diamati agar update pertanyaan/jawaban tidak memicu voiceover.
+let lastObservedHint = null;
 const words=[]; // Kata dipilih acak dari bank 3.000 kata di Supabase.
 function msg(t){$('globalMsg').textContent=t;$('globalMsg').classList.remove('hidden')}
 function authMsg(t){$('authMsg').textContent=t}
@@ -101,7 +103,10 @@ async function refreshRoom(){
 async function refreshGame(){
  const {data:g,error}=await db.from('tw_games').select('*').eq('room_id',room.id).single();
  if(error){if(error.code!=='PGRST116')throw error;return}
- game=g;try{const {data:w,error:we}=await db.rpc('tw_get_secret_word',{p_room_id:room.id});game.secret_word=(!we&&w)?w:null}catch(_){game.secret_word=null}renderGame();
+ game=g;
+ // Saat pertama kali memuat/masuk ulang, jangan memutar arahan lama.
+ if(lastObservedHint===null) lastObservedHint=game.last_hint||'';
+ try{const {data:w,error:we}=await db.rpc('tw_get_secret_word',{p_room_id:room.id});game.secret_word=(!we&&w)?w:null}catch(_){game.secret_word=null}renderGame();
 }
 function addFeed(t){const el=document.createElement('div');el.textContent=t;$('feed').prepend(el)}
 function renderGame(){
@@ -208,12 +213,17 @@ async function subscribeRoom() {
             console.error('[Realtime refreshGame]', e);
           });
 
-          if (
-            payload.new?.last_hint &&
-            payload.new.last_hint !== payload.old?.last_hint &&
-            myRole() === 'guesser'
-          ) {
-            announceHint(payload.new.last_hint, true);
+          // Voiceover hanya untuk perubahan arahan yang benar-benar baru.
+          // Jangan membandingkan payload.old.last_hint karena kolom lama bisa
+          // tidak disertakan Supabase Realtime (old hanya berisi primary key).
+          const newHint = payload.new?.last_hint || '';
+          const hintChanged = newHint !== (lastObservedHint ?? '');
+          if (hintChanged) {
+            lastObservedHint = newHint;
+            const recipientRole = payload.new?.roles?.[user?.id];
+            if (newHint && recipientRole === 'guesser') {
+              announceHint(newHint, true);
+            }
           }
         }
       )
@@ -263,7 +273,7 @@ async function leaveCurrentRoom(){
   const leavingRoomId=room.id;
   await call('tw_leave_room',{p_room_id:leavingRoomId});
   if(channel)await db.removeChannel(channel);
-  channel=null;room=null;players=[];game=null;
+  channel=null;room=null;players=[];game=null;lastObservedHint=null;
   clearInterval(timerInt);
   showLobby();
   $('playersBox').classList.add('hidden');
