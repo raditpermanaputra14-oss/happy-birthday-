@@ -21,7 +21,7 @@ button{border:0;background:linear-gradient(100deg,#47b8ed,#8b78f5);color:#08111f
 </style>
 </head>
 <body><main>
-<header class="brand"><div><div class="tag">DUEL • 2 PEMAIN</div><h1>TEBAK KATA</h1></div><span class="pill">3.000 KATA • SUPABASE</span></header>
+<header class="brand"><div><div class="tag">DUEL • 2 PEMAIN</div><h1>TEBAK KATA</h1></div><span class="pill">LILI</span></header>
 <section id="authCard" class="card">
 <h2>Masuk / Daftar</h2><p>Gunakan email dan kata sandi untuk masuk. Kedua pemain harus memiliki akun.</p>
 <div class="row"><input id="email" type="email" placeholder="Email" autocomplete="email"><input id="password" type="password" placeholder="Kata sandi" autocomplete="current-password"></div>
@@ -29,6 +29,7 @@ button{border:0;background:linear-gradient(100deg,#47b8ed,#8b78f5);color:#08111f
 </section>
 <section id="lobby" class="hidden">
 <div class="card"><div class="row" style="align-items:center"><div><h2>Lobby</h2><p id="userLabel" class="small"></p></div><button id="logoutBtn" class="secondary" style="flex:0 0 auto">Keluar</button></div>
+<div style="margin:12px 0 10px"><label class="small" for="usernameInput">Username yang akan terlihat pemain lain</label><input id="usernameInput" type="text" maxlength="20" minlength="2" placeholder="Masukkan username (2–20 karakter)" autocomplete="nickname"></div>
 <div class="row"><button id="createBtn">Buat Room</button><input id="roomCode" placeholder="Kode room"><button id="joinBtn" class="secondary">Gabung</button></div>
 <div id="roomInfo" class="status">Buat room baru atau gabung dengan kode teman.</div>
 <div id="playersBox" class="players hidden"><div class="player" id="slot1">Pemain 1</div><div class="player" id="slot2">Menunggu pemain 2</div></div>
@@ -37,7 +38,7 @@ button{border:0;background:linear-gradient(100deg,#47b8ed,#8b78f5);color:#08111f
 </section>
 <section id="game" class="hidden">
 <div class="card">
-<div class="row" style="align-items:center"><div><div class="tag">PERTANDINGAN AKTIF</div><h2 id="phaseTitle">Fase 1 • Bertanya</h2></div><span class="pill timer" id="timer">01:00</span></div>
+<div class="row" style="align-items:center"><div style="flex:1 1 180px"><div class="tag">PERTANDINGAN AKTIF</div><h2 id="phaseTitle">Fase 1 • Bertanya</h2></div><span class="pill timer" id="timer">01:00</span><button id="gameLeaveBtn" class="danger" type="button" style="flex:0 0 auto;padding:10px 12px">Keluar room</button></div>
 <div class="topstats"><div class="stat"><span class="small">Skor kamu</span><b id="myScore">0</b></div><div class="stat"><span class="small">Skor lawan</span><b id="oppScore">0</b></div><div class="stat"><span class="small">Target menang</span><b>10</b></div></div>
 <div class="status" id="roleStatus">Memuat peran…</div>
 <div id="guideWord" class="hidden"><p class="small">KATA RAHASIA (hanya pengarah)</p><div class="wordbox" id="secretWord"></div></div>
@@ -70,7 +71,7 @@ function myPlayer(){return players.find(p=>p.user_id===user?.id)}
 function opponent(){return players.find(p=>p.user_id!==user?.id)}
 function myRole(){return game?.roles?.[user?.id]}
 function showAuth(){ $('authCard').classList.remove('hidden');$('lobby').classList.add('hidden');$('game').classList.add('hidden')}
-function showLobby(){ $('authCard').classList.add('hidden');$('lobby').classList.remove('hidden');$('game').classList.add('hidden');$('userLabel').textContent=user.email||user.id}
+function showLobby(){ $('authCard').classList.add('hidden');$('lobby').classList.remove('hidden');$('game').classList.add('hidden');$('userLabel').textContent='Masuk sebagai pemain';if(user?.user_metadata?.username&&!$('usernameInput').value)$('usernameInput').value=user.user_metadata.username}
 function showGame(){ $('authCard').classList.add('hidden');$('lobby').classList.add('hidden');$('game').classList.remove('hidden')}
 async function call(fn,args){
  const {data,error}=await db.rpc(fn,args);
@@ -91,6 +92,7 @@ async function refreshRoom(){
  if(re)throw re;if(pe)throw pe;room=r;players=p||[];
  $('roomInfo').innerHTML=`Kode room: <b style="color:#70d6ff;letter-spacing:2px">${esc(room.code)}</b> · ${players.length}/2 pemain <span id="realtimeStatus" class="small" style="display:block;margin-top:6px">Realtime: menyambungkan…</span>`;
  $('playersBox').classList.remove('hidden');
+ const ownPlayer=players.find(p=>p.user_id===user.id);if(ownPlayer?.display_name&&!$('usernameInput').value)$('usernameInput').value=ownPlayer.display_name;
  $('slot1').innerHTML=players[0]?`<strong>${esc(players[0].display_name)}</strong><span class="pill">${players[0].user_id===room.host_id?'HOST':'PEMAIN'}</span>`:'Menunggu…';
  $('slot2').innerHTML=players[1]?`<strong>${esc(players[1].display_name)}</strong><span class="pill">PEMAIN</span>`:'<span class="muted">Menunggu pemain kedua…</span>';
  $('startBtn').disabled=!(isHost()&&players.length===2&&room.status==='waiting');
@@ -105,7 +107,7 @@ function addFeed(t){const el=document.createElement('div');el.textContent=t;$('f
 function renderGame(){
  if(!game)return;showGame();
  const role=myRole(), guesser=role==='guesser', phase=game.phase;
- $('phaseTitle').textContent=game.status==='finished'?'Permainan selesai':({1:'Fase 1 • Bertanya',2:'Fase 2 • Arahan',3:'Fase 3 • Tebak lagi',4:'Hasil jawaban',5:'Tukar peran'}[phase]||'Permainan');
+ $('phaseTitle').textContent=game.status==='finished'?'Permainan selesai':({1:'Fase 1 • Bertanya',2:'Fase 2 • Arahan',3:'Fase 3 • Menjawab',4:'Hasil jawaban',5:'Tukar peran'}[phase]||'Permainan');
  $('myScore').textContent=game.scores?.[user.id]??0;$('oppScore').textContent=game.scores?.[opponent()?.user_id]??0;
  $('roleStatus').textContent=game.status==='finished'?'Pertandingan selesai.':`Peran kamu: ${guesser?'PENEBak':'PENGARAH'} · Ronde ${game.round_no}`;
  $('guideWord').classList.toggle('hidden',!(role==='guide'&&game.status==='playing'));
@@ -250,10 +252,27 @@ async function init(){
 $('loginBtn').onclick=async()=>{try{const {data,error}=await db.auth.signInWithPassword({email:$('email').value,password:$('password').value});if(error)throw error;user=data.user;showLobby();authMsg('Berhasil masuk.');await init()}catch(e){authMsg(e.message)}};
 $('signupBtn').onclick=async()=>{try{const {data,error}=await db.auth.signUp({email:$('email').value,password:$('password').value});if(error)throw error;authMsg(data.session?'Akun dibuat dan berhasil masuk.':'Akun dibuat. Periksa email untuk konfirmasi, lalu masuk.')}catch(e){authMsg(e.message)}};
 $('logoutBtn').onclick=async()=>{await db.auth.signOut();user=null;room=null;players=[];showAuth()};
-$('createBtn').onclick=async()=>{try{if(room)throw Error('Keluar dari room saat ini terlebih dahulu.');const {data,error}=await db.rpc('tw_create_room',{p_display_name:user.email?.split('@')[0]||'Pemain'});if(error)throw error;await enterRoom(data)}catch(e){msg(e.message)}};
-$('joinBtn').onclick=async()=>{try{if(room)throw Error('Keluar dari room saat ini terlebih dahulu.');const {data,error}=await db.rpc('tw_join_room',{p_code:$('roomCode').value.trim().toUpperCase(),p_display_name:user.email?.split('@')[0]||'Pemain'});if(error)throw error;await enterRoom(data)}catch(e){msg(e.message)}};
+function getRoomUsername(){const name=$('usernameInput').value.trim().replace(/\s+/g,' ');if(name.length<2)throw Error('Masukkan username minimal 2 karakter sebelum membuat atau bergabung ke room.');if(name.length>20)throw Error('Username maksimal 20 karakter.');return name}
+$('createBtn').onclick=async()=>{try{if(room)throw Error('Keluar dari room saat ini terlebih dahulu.');const displayName=getRoomUsername();const {data,error}=await db.rpc('tw_create_room',{p_display_name:displayName});if(error)throw error;await enterRoom(data)}catch(e){msg(e.message)}};
+$('joinBtn').onclick=async()=>{try{if(room)throw Error('Keluar dari room saat ini terlebih dahulu.');const displayName=getRoomUsername();const code=$('roomCode').value.trim().toUpperCase();if(!code)throw Error('Masukkan kode room terlebih dahulu.');const {data,error}=await db.rpc('tw_join_room',{p_code:code,p_display_name:displayName});if(error)throw error;await enterRoom(data)}catch(e){msg(e.message)}};
 $('startBtn').onclick=async()=>{try{await call('tw_start_game',{p_room_id:room.id})}catch(e){msg(e.message)}};
-$('leaveBtn').onclick=async()=>{try{if(!room)return;await call('tw_leave_room',{p_room_id:room.id});if(channel)await db.removeChannel(channel);channel=null;room=null;players=[];showLobby();$('playersBox').classList.add('hidden');$('roomInfo').textContent='Kamu sudah keluar dari room.'}catch(e){msg(e.message)}};
+async function leaveCurrentRoom(){
+ if(!room)return;
+ if(!confirm('Yakin ingin keluar dari room?'))return;
+ try{
+  const leavingRoomId=room.id;
+  await call('tw_leave_room',{p_room_id:leavingRoomId});
+  if(channel)await db.removeChannel(channel);
+  channel=null;room=null;players=[];game=null;
+  clearInterval(timerInt);
+  showLobby();
+  $('playersBox').classList.add('hidden');
+  $('roomInfo').textContent='Kamu sudah keluar dari room.';
+  $('globalMsg').classList.add('hidden');
+ }catch(e){msg(e.message)}
+}
+$('leaveBtn').onclick=leaveCurrentRoom;
+$('gameLeaveBtn').onclick=leaveCurrentRoom;
 $('questionBtn').onclick=async()=>{try{const q=$('questionInput').value.trim();if(!q)throw Error('Tulis pertanyaan terlebih dahulu.');await call('tw_send_question',{p_room_id:room.id,p_question:q});$('questionInput').value=''}catch(e){msg(e.message)}};
 $('answerBtn').onclick=async()=>{try{const a=$('answerInput').value.trim();if(!a)throw Error('Tulis jawaban terlebih dahulu.');await call('tw_submit_answer',{p_room_id:room.id,p_answer:a});$('answerInput').value=''}catch(e){msg(e.message)}};
 document.querySelectorAll('[data-guide]').forEach(b=>b.onclick=async()=>{try{await call('tw_send_hint',{p_room_id:room.id,p_hint:b.dataset.guide})}catch(e){msg(e.message)}});
