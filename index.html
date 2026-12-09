@@ -21,7 +21,7 @@ button{border:0;background:linear-gradient(100deg,#47b8ed,#8b78f5);color:#08111f
 </style>
 </head>
 <body><main>
-<header class="brand"><div><div class="tag">DUEL • 2 PEMAIN</div><h1>TEBAK KATA</h1></div><span class="pill">LILI</span></header>
+<header class="brand"><div><div class="tag">DUEL • 2 PEMAIN</div><h1>TEBAK KATA</h1></div><span class="pill">AEC</span></header>
 <section id="authCard" class="card">
 <h2>Masuk / Daftar</h2><p>Gunakan email dan kata sandi untuk masuk. Kedua pemain harus memiliki akun.</p>
 <div class="row"><input id="email" type="email" placeholder="Email" autocomplete="email"><input id="password" type="password" placeholder="Kata sandi" autocomplete="current-password"></div>
@@ -64,6 +64,9 @@ const $=id=>document.getElementById(id);
 let user=null, room=null, players=[], game=null, channel=null, timerInt=null, localDeadline=null, busy=false, refreshQueued=false;
 // Menyimpan arahan terakhir yang sudah diamati agar update pertanyaan/jawaban tidak memicu voiceover.
 let lastObservedHint = null;
+// Kunci peristiwa agar arahan/pertanyaan yang sama tetap dibacakan pada giliran baru.
+let lastHintEventKey = null;
+let lastQuestionEventKey = null;
 const words=[]; // Kata dipilih acak dari bank 3.000 kata di Supabase.
 function msg(t){$('globalMsg').textContent=t;$('globalMsg').classList.remove('hidden')}
 function authMsg(t){$('authMsg').textContent=t}
@@ -117,19 +120,28 @@ function renderGame(){
  $('roleStatus').textContent=game.status==='finished'?'Pertandingan selesai.':`Peran kamu: ${guesser?'PENEBak':'PENGARAH'} · Ronde ${game.round_no}`;
  $('guideWord').classList.toggle('hidden',!(role==='guide'&&game.status==='playing'));
  $('secretWord').textContent=role==='guide'?game.secret_word:'';
- $('guessPanel').classList.toggle('hidden',!(guesser&&[1,2,3].includes(phase)&&game.status==='playing'));
+ $('guessPanel').classList.toggle('hidden',!(guesser&&[1,3].includes(phase)&&game.status==='playing'));
  $('guidePanel').classList.toggle('hidden',!(role==='guide'&&phase===2&&game.status==='playing'));
  $('waitingPanel').classList.toggle('hidden',!(game.status==='playing'&&((guesser&&phase===2)||(role==='guide'&&phase===1))));
  $('resultPanel').classList.toggle('hidden',!(phase===4||game.status==='finished'));
  $('resultText').textContent=game.status==='finished'?`${game.winner_id===user.id?'KAMU MENANG!':'KAMU KALAH!'} Skor akhir: ${game.scores?.[user.id]??0} – ${game.scores?.[opponent()?.user_id]??0}`:(game.last_result||'');
- $('questionReceived').textContent=game.question?`Pertanyaan: “${game.question}”`:'Menunggu pertanyaan dari penebak…';
+ if(role==='guide'&&phase===1){$('questionReceived').textContent='Menunggu pertanyaan baru dari penebak…'}
+ else {$('questionReceived').textContent=game.question?`Pertanyaan: “${game.question}”`:'Menunggu pertanyaan dari penebak…'}
  $('answerInput').value='';$('questionInput').value='';
- if(game.phase===2&&game.last_hint){announceHint(game.last_hint,false)}
+ // Arahan hanya ditampilkan setelah pengarah mengirimnya; sembunyikan saat menunggu arahan.
+ if(guesser&&phase===2){$('announcement').classList.add('hidden');$('announcement').textContent=''}
+ else if(guesser&&phase===3&&game.last_hint){$('announcement').textContent=`ARAHAN PENGARAH: ${game.last_hint}`;$('announcement').classList.remove('hidden')}
+ else if(!guesser||phase!==3){$('announcement').classList.add('hidden')}
  startTimer();
+}
+function speakText(text){
+ if(!('speechSynthesis'in window))return;
+ speechSynthesis.cancel();
+ const u=new SpeechSynthesisUtterance(text);u.lang='id-ID';u.rate=.95;speechSynthesis.speak(u);
 }
 function announceHint(h,voice=true){
  $('announcement').textContent=`ARAHAN PENGARAH: ${h}`;$('announcement').classList.remove('hidden');
- if(voice&&'speechSynthesis'in window){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(`Arahan pengarah. ${h}`);u.lang='id-ID';u.rate=.95;speechSynthesis.speak(u)}
+ if(voice)speakText(`Arahan pengarah. ${h}`);
 }
 function startTimer(){
  clearInterval(timerInt);const end=new Date(game.phase_ends_at).getTime();
@@ -213,16 +225,27 @@ async function subscribeRoom() {
             console.error('[Realtime refreshGame]', e);
           });
 
-          // Voiceover hanya untuk perubahan arahan yang benar-benar baru.
-          // Jangan membandingkan payload.old.last_hint karena kolom lama bisa
-          // tidak disertakan Supabase Realtime (old hanya berisi primary key).
-          const newHint = payload.new?.last_hint || '';
-          const hintChanged = newHint !== (lastObservedHint ?? '');
-          if (hintChanged) {
-            lastObservedHint = newHint;
-            const recipientRole = payload.new?.roles?.[user?.id];
-            if (newHint && recipientRole === 'guesser') {
-              announceHint(newHint, true);
+          // Gunakan fase + batas waktu sebagai identitas giliran, bukan teksnya.
+          // Dengan begitu arahan yang sama pada giliran berikutnya tetap dibacakan.
+          const row = payload.new || {};
+          const recipientRole = row.roles?.[user?.id];
+          const eventStamp = row.updated_at || row.phase_ends_at || '';
+
+          if (Number(row.phase) === 3 && recipientRole === 'guesser' && row.last_hint) {
+            const hintKey = `hint|${row.round_no ?? ''}|${eventStamp}|${row.phase_ends_at || ''}`;
+            if (hintKey !== lastHintEventKey) {
+              lastHintEventKey = hintKey;
+              lastObservedHint = row.last_hint;
+              announceHint(row.last_hint, true);
+            }
+          }
+
+          // Pertanyaan baru dibacakan di perangkat pengarah setelah penebak mengirimnya.
+          if (Number(row.phase) === 2 && recipientRole === 'guide' && row.question) {
+            const questionKey = `question|${row.round_no ?? ''}|${eventStamp}|${row.phase_ends_at || ''}`;
+            if (questionKey !== lastQuestionEventKey) {
+              lastQuestionEventKey = questionKey;
+              speakText(`Pertanyaan dari penebak. ${row.question}`);
             }
           }
         }
@@ -273,7 +296,7 @@ async function leaveCurrentRoom(){
   const leavingRoomId=room.id;
   await call('tw_leave_room',{p_room_id:leavingRoomId});
   if(channel)await db.removeChannel(channel);
-  channel=null;room=null;players=[];game=null;lastObservedHint=null;
+  channel=null;room=null;players=[];game=null;lastObservedHint=null;lastHintEventKey=null;lastQuestionEventKey=null;
   clearInterval(timerInt);
   showLobby();
   $('playersBox').classList.add('hidden');
