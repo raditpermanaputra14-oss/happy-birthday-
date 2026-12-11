@@ -62,6 +62,7 @@ const SUPABASE_ANON_KEY = 'sb_publishable_3QuyoHQ75eEdszKfnscWxQ_MsuklUcy';
 const db = window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
 const $=id=>document.getElementById(id);
 let user=null, room=null, players=[], game=null, channel=null, localDeadline=null, busy=false, refreshQueued=false;
+let gameRefreshInFlight=false, lastGameSignature=null, syncInterval=null;
 // Menyimpan arahan terakhir yang sudah diamati agar update pertanyaan/jawaban tidak memicu voiceover.
 let lastObservedHint = null;
 let timerInt = null;
@@ -105,12 +106,35 @@ async function refreshRoom(){
  if(room.status==='playing'||room.status==='finished'){await refreshGame()}
 }
 async function refreshGame(){
- const {data:g,error}=await db.from('tw_games').select('*').eq('room_id',room.id).single();
- if(error){if(error.code!=='PGRST116')throw error;return}
- game=g;
- // Saat pertama kali memuat/masuk ulang, jangan memutar arahan lama.
- if(lastObservedHint===null) lastObservedHint=game.last_hint||'';
- try{const {data:w,error:we}=await db.rpc('tw_get_secret_word',{p_room_id:room.id});game.secret_word=(!we&&w)?w:null}catch(_){game.secret_word=null}renderGame();
+ if(!room || gameRefreshInFlight)return;
+ gameRefreshInFlight=true;
+ try{
+  const {data:g,error}=await db.from('tw_games').select('*').eq('room_id',room.id).single();
+  if(error){if(error.code!=='PGRST116')throw error;return}
+  // Bandingkan data penting agar polling tidak mereset input atau timer setiap detik.
+  const signature=JSON.stringify({id:g.id,updated_at:g.updated_at,status:g.status,phase:g.phase,round_no:g.round_no,phase_ends_at:g.phase_ends_at,guesser_deadline_at:g.guesser_deadline_at,roles:g.roles,scores:g.scores,question:g.question,last_hint:g.last_hint,last_result:g.last_result,winner_id:g.winner_id});
+  if(signature===lastGameSignature)return;
+  lastGameSignature=signature;
+  game=g;
+  // Saat pertama kali memuat/masuk ulang, jangan memutar arahan lama.
+  if(lastObservedHint===null) lastObservedHint=game.last_hint||'';
+  try{const {data:w,error:we}=await db.rpc('tw_get_secret_word',{p_room_id:room.id});game.secret_word=(!we&&w)?w:null}catch(_){game.secret_word=null}
+  renderGame();
+ }finally{gameRefreshInFlight=false}
+}
+function startGameSync(){
+ clearInterval(syncInterval);
+ // Polling ringan sebagai cadangan Realtime. Ini membuat kedua perangkat tetap
+ // mengikuti fase/role terbaru walaupun event Realtime terlambat atau terputus.
+ syncInterval=setInterval(async()=>{
+  if(!room)return;
+  try{
+   await refreshGame();
+   if(game?.status==='playing' && game.phase_ends_at && Date.now()>=new Date(game.phase_ends_at).getTime()){
+    await advanceTimeout();
+   }
+  }catch(e){console.warn('[Game sync fallback]',e)}
+ },1200);
 }
 function addFeed(t){const el=document.createElement('div');el.textContent=t;$('feed').prepend(el)}
 function renderGame(){
@@ -184,7 +208,7 @@ function startTimer(){
  }
  const tick=()=>{
    const left=Math.max(0,Math.ceil((end-Date.now())/1000));
-   $('timer').textContent=(phase===2 && role==='guesser' ? 'PENGARAH ' : '')+formatTime(left);
+   $('timer').textContent=(phase===2 && role==='guesser' ? 'WAKTU PENGARAH ' : '')+formatTime(left);
    setDangerLevel(left,total);
    if(left===0){clearInterval(timerInt);advanceTimeout().catch(e=>msg(e.message));}
  };
@@ -318,6 +342,7 @@ async function enterRoom(r) {
   room = r;
   await subscribeRoom();
   await refreshRoom();
+  startGameSync();
   setRealtimeStatus('TERHUBUNG');
 }
 async function init(){
@@ -326,7 +351,7 @@ async function init(){
 }
 $('loginBtn').onclick=async()=>{try{const {data,error}=await db.auth.signInWithPassword({email:$('email').value,password:$('password').value});if(error)throw error;user=data.user;showLobby();authMsg('Berhasil masuk.');await init()}catch(e){authMsg(e.message)}};
 $('signupBtn').onclick=async()=>{try{const {data,error}=await db.auth.signUp({email:$('email').value,password:$('password').value});if(error)throw error;authMsg(data.session?'Akun dibuat dan berhasil masuk.':'Akun dibuat. Periksa email untuk konfirmasi, lalu masuk.')}catch(e){authMsg(e.message)}};
-$('logoutBtn').onclick=async()=>{await db.auth.signOut();user=null;room=null;players=[];showAuth()};
+$('logoutBtn').onclick=async()=>{clearInterval(timerInt);clearInterval(syncInterval);syncInterval=null;if(channel)await db.removeChannel(channel);channel=null;await db.auth.signOut();user=null;room=null;players=[];game=null;lastGameSignature=null;showAuth()};
 function getRoomUsername(){const name=$('usernameInput').value.trim().replace(/\s+/g,' ');if(name.length<2)throw Error('Masukkan username minimal 2 karakter sebelum membuat atau bergabung ke room.');if(name.length>20)throw Error('Username maksimal 20 karakter.');return name}
 $('createBtn').onclick=async()=>{try{if(room)throw Error('Keluar dari room saat ini terlebih dahulu.');const displayName=getRoomUsername();const {data,error}=await db.rpc('tw_create_room',{p_display_name:displayName});if(error)throw error;await enterRoom(data)}catch(e){msg(e.message)}};
 $('joinBtn').onclick=async()=>{try{if(room)throw Error('Keluar dari room saat ini terlebih dahulu.');const displayName=getRoomUsername();const code=$('roomCode').value.trim().toUpperCase();if(!code)throw Error('Masukkan kode room terlebih dahulu.');const {data,error}=await db.rpc('tw_join_room',{p_code:code,p_display_name:displayName});if(error)throw error;await enterRoom(data)}catch(e){msg(e.message)}};
@@ -338,8 +363,8 @@ async function leaveCurrentRoom(){
   const leavingRoomId=room.id;
   await call('tw_leave_room',{p_room_id:leavingRoomId});
   if(channel)await db.removeChannel(channel);
-  channel=null;room=null;players=[];game=null;lastObservedHint=null;lastHintEventKey=null;lastQuestionEventKey=null;
-  clearInterval(timerInt);
+  channel=null;room=null;players=[];game=null;lastObservedHint=null;lastHintEventKey=null;lastQuestionEventKey=null;lastGameSignature=null;
+  clearInterval(timerInt);clearInterval(syncInterval);syncInterval=null;
   showLobby();
   $('playersBox').classList.add('hidden');
   $('roomInfo').textContent='Kamu sudah keluar dari room.';
@@ -351,6 +376,7 @@ $('gameLeaveBtn').onclick=leaveCurrentRoom;
 $('questionBtn').onclick=async()=>{try{const q=$('questionInput').value.trim();if(!q)throw Error('Tulis pertanyaan terlebih dahulu.');await call('tw_send_question',{p_room_id:room.id,p_question:q});$('questionInput').value=''}catch(e){msg(e.message)}};
 $('answerBtn').onclick=async()=>{try{const a=$('answerInput').value.trim();if(!a)throw Error('Tulis jawaban terlebih dahulu.');await call('tw_submit_answer',{p_room_id:room.id,p_answer:a});$('answerInput').value=''}catch(e){msg(e.message)}};
 document.querySelectorAll('[data-guide]').forEach(b=>b.onclick=async()=>{try{await call('tw_send_hint',{p_room_id:room.id,p_hint:b.dataset.guide})}catch(e){msg(e.message)}});
-db.auth.onAuthStateChange((_event,session)=>{if(!session){user=null;room=null;showAuth()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&room){refreshGame().then(()=>{if(game?.status==='playing'&&game.phase_ends_at&&Date.now()>=new Date(game.phase_ends_at).getTime())return advanceTimeout()}).catch(e=>console.warn('[Visibility sync]',e))}});
+db.auth.onAuthStateChange((_event,session)=>{if(!session){clearInterval(timerInt);clearInterval(syncInterval);syncInterval=null;user=null;room=null;showAuth()}});
 init().catch(e=>msg(e.message));
 </script></body></html>
