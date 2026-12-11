@@ -5,15 +5,15 @@
 <title>Tebak Kata — Duel 2 Pemain</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
-:root{--bg:#090d18;--panel:#121a2c;--panel2:#1a2540;--line:#293653;--txt:#f4f7ff;--muted:#a8b4cc;--a:#70d6ff;--b:#b58cff;--good:#4ade80;--bad:#fb7185}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 15% 0,#1a2d50 0,transparent 35%),var(--bg);color:var(--txt);font:15px system-ui,Arial;min-height:100vh}
+:root{--danger-level:0;--danger-alpha:0;--danger-alpha2:0;--danger-red-pct:0%;--danger-blue-pct:100%;--card-red-pct:0%;--card-blue-pct:100%;--card-red-pct2:0%;--card-blue-pct2:100%;--border-red-pct:0%;--border-blue-pct:100%;--bg:#090d18;--panel:#121a2c;--panel2:#1a2540;--line:#293653;--txt:#f4f7ff;--muted:#a8b4cc;--a:#70d6ff;--b:#b58cff;--good:#4ade80;--bad:#fb7185}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 15% 0,rgba(185,28,28,var(--danger-alpha)) 0,transparent 58%),radial-gradient(circle at 85% 20%,rgba(127,29,29,var(--danger-alpha2)) 0,transparent 48%),var(--bg);transition:background 850ms linear;color:var(--txt);font:15px system-ui,Arial;min-height:100vh}
 main{width:min(960px,100%);margin:auto;padding:22px 16px 48px}.brand{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}.brand h1{font-size:clamp(24px,5vw,34px);margin:0}.tag{color:var(--a);font-size:12px;letter-spacing:2px;font-weight:800}
-.card{background:linear-gradient(145deg,#151f35,#101728);border:1px solid var(--line);border-radius:20px;padding:20px;margin:14px 0;box-shadow:0 14px 40px #0005}
+.card{background:linear-gradient(145deg,color-mix(in srgb,#151f35 var(--card-blue-pct),#4a171f var(--card-red-pct)),color-mix(in srgb,#101728 var(--card-blue-pct2),#32131b var(--card-red-pct2)));border:1px solid color-mix(in srgb,var(--line) var(--border-blue-pct),#ef4444 var(--border-red-pct));transition:background 850ms linear,border-color 850ms linear;border-radius:20px;padding:20px;margin:14px 0;box-shadow:0 14px 40px #0005}
 h2{font-size:19px;margin:0 0 14px}h3{font-size:16px;margin:0 0 8px}p{color:var(--muted);line-height:1.55}.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:0}
 input,button{font:inherit;border-radius:12px;padding:13px 14px}input{width:100%;background:#0b1221;border:1px solid #354463;color:white;outline:none}input:focus{border-color:var(--a)}
 button{border:0;background:linear-gradient(100deg,#47b8ed,#8b78f5);color:#08111f;font-weight:800;cursor:pointer}button:disabled{opacity:.4;cursor:not-allowed}.secondary{background:#263450;color:#eaf1ff;border:1px solid #405276}.danger{background:#7f2940;color:white}.hidden{display:none!important}.muted{color:var(--muted)}.small{font-size:12px}.status{padding:10px 13px;border-radius:12px;background:#0b1425;border:1px solid var(--line);color:var(--muted);margin:10px 0}
 .players{display:grid;grid-template-columns:1fr 1fr;gap:10px}.player{padding:13px;background:#0b1425;border:1px solid var(--line);border-radius:14px}.player strong{display:block;margin-bottom:4px}.pill{display:inline-block;padding:5px 9px;border-radius:99px;background:#243553;color:#b9e7ff;font-size:11px;font-weight:800}
-.topstats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.stat{background:#0b1425;border:1px solid var(--line);padding:12px;border-radius:14px;text-align:center}.stat b{font-size:23px;display:block}.timer{font-variant-numeric:tabular-nums;color:var(--a)}
+.topstats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.stat{background:#0b1425;border:1px solid var(--line);padding:12px;border-radius:14px;text-align:center}.stat b{font-size:23px;display:block}.timer{font-variant-numeric:tabular-nums;color:color-mix(in srgb,var(--a) var(--danger-blue-pct),#ff7777 var(--danger-red-pct));transition:color 850ms linear}.stat,.player,.status{transition:border-color 850ms linear,background-color 850ms linear;border-color:color-mix(in srgb,var(--line) var(--border-blue-pct),#ef4444 var(--border-red-pct))}
 .wordbox{font-size:26px;letter-spacing:2px;text-align:center;padding:20px;border:1px dashed #6682b6;border-radius:14px;background:#0b1425;font-weight:900}
 .answers{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}.answers button{min-height:55px}.announce{padding:18px;border-radius:16px;background:#172845;border:1px solid #42628d;text-align:center;font-size:18px;font-weight:800;margin:12px 0}
 .feed{max-height:170px;overflow:auto;font-size:13px;color:var(--muted)}.feed div{padding:7px 0;border-bottom:1px solid #26334d}
@@ -38,7 +38,7 @@ button{border:0;background:linear-gradient(100deg,#47b8ed,#8b78f5);color:#08111f
 </section>
 <section id="game" class="hidden">
 <div class="card">
-<div class="row" style="align-items:center"><div style="flex:1 1 180px"><div class="tag">PERTANDINGAN AKTIF</div><h2 id="phaseTitle">Fase 1 • Bertanya</h2></div><span class="pill timer" id="timer">01:00</span><button id="gameLeaveBtn" class="danger" type="button" style="flex:0 0 auto;padding:10px 12px">Keluar room</button></div>
+<div class="row" style="align-items:center"><div style="flex:1 1 180px"><div class="tag">PERTANDINGAN AKTIF</div><h2 id="phaseTitle">Fase 1 • Bertanya</h2></div><span class="pill timer" id="timer">05:00</span><button id="gameLeaveBtn" class="danger" type="button" style="flex:0 0 auto;padding:10px 12px">Keluar room</button></div>
 <div class="topstats"><div class="stat"><span class="small">Skor kamu</span><b id="myScore">0</b></div><div class="stat"><span class="small">Skor lawan</span><b id="oppScore">0</b></div><div class="stat"><span class="small">Target menang</span><b>10</b></div></div>
 <div class="status" id="roleStatus">Memuat peran…</div>
 <div id="guideWord" class="hidden"><p class="small">KATA RAHASIA (hanya pengarah)</p><div class="wordbox" id="secretWord"></div></div>
@@ -61,9 +61,10 @@ const SUPABASE_URL = 'https://dyouqajqvwyxgeqqphdr.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_3QuyoHQ75eEdszKfnscWxQ_MsuklUcy';
 const db = window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
 const $=id=>document.getElementById(id);
-let user=null, room=null, players=[], game=null, channel=null, timerInt=null, localDeadline=null, busy=false, refreshQueued=false;
+let user=null, room=null, players=[], game=null, channel=null, localDeadline=null, busy=false, refreshQueued=false;
 // Menyimpan arahan terakhir yang sudah diamati agar update pertanyaan/jawaban tidak memicu voiceover.
 let lastObservedHint = null;
+let timerInt = null;
 // Kunci peristiwa agar arahan/pertanyaan yang sama tetap dibacakan pada giliran baru.
 let lastHintEventKey = null;
 let lastQuestionEventKey = null;
@@ -143,10 +144,56 @@ function announceHint(h,voice=true){
  $('announcement').textContent=`ARAHAN PENGARAH: ${h}`;$('announcement').classList.remove('hidden');
  if(voice)speakText(`Arahan pengarah. ${h}`);
 }
+function formatTime(seconds){
+ const left=Math.max(0,Math.ceil(seconds));
+ return `${String(Math.floor(left/60)).padStart(2,'0')}:${String(left%60).padStart(2,'0')}`;
+}
+function setDangerLevel(left,total){
+ const progress=total>0?Math.min(1,Math.max(0,1-(left/total))):0;
+ document.documentElement.style.setProperty('--danger-level',progress.toFixed(3));
+ document.documentElement.style.setProperty('--danger-alpha',(progress*.72).toFixed(3));
+ document.documentElement.style.setProperty('--danger-alpha2',(progress*.42).toFixed(3));
+ const red=(progress*100).toFixed(1)+'%', blue=((1-progress)*100).toFixed(1)+'%';
+ document.documentElement.style.setProperty('--danger-red-pct',red);
+ document.documentElement.style.setProperty('--danger-blue-pct',blue);
+ document.documentElement.style.setProperty('--card-red-pct',(progress*30).toFixed(1)+'%');
+ document.documentElement.style.setProperty('--card-blue-pct',(100-progress*30).toFixed(1)+'%');
+ document.documentElement.style.setProperty('--card-red-pct2',(progress*35).toFixed(1)+'%');
+ document.documentElement.style.setProperty('--card-blue-pct2',(100-progress*35).toFixed(1)+'%');
+ document.documentElement.style.setProperty('--border-red-pct',(progress*65).toFixed(1)+'%');
+ document.documentElement.style.setProperty('--border-blue-pct',(100-progress*65).toFixed(1)+'%');
+}
 function startTimer(){
- clearInterval(timerInt);const end=new Date(game.phase_ends_at).getTime();
- const tick=()=>{let left=Math.max(0,Math.ceil((end-Date.now())/1000));$('timer').textContent=`${String(Math.floor(left/60)).padStart(2,'0')}:${String(left%60).padStart(2,'0')}`;if(left===0){clearInterval(timerInt);if(isHost())advanceTimeout().catch(e=>msg(e.message))}};
- tick();timerInt=setInterval(tick,500);
+ clearInterval(timerInt);
+ if(!game)return;
+ const role=myRole(), phase=Number(game.phase);
+ // Pada layar penebak, fase 2 adalah jeda sesi: angka dan gradasi tidak bergerak.
+ if(phase===2 && role==='guesser'){
+   const left=Math.max(0,Number(game.guesser_seconds_left ?? 300));
+   $('timer').textContent=`JEDA ${formatTime(left)}`;
+   setDangerLevel(left,300);
+   return;
+ }
+ let end,total;
+ if([1,3].includes(phase)){
+   end=new Date(game.guesser_deadline_at || game.phase_ends_at).getTime();
+   total=300;
+ }else if(phase===2){
+   end=new Date(game.phase_ends_at).getTime();
+   total=30;
+ }else if(phase===4){
+   end=new Date(game.phase_ends_at).getTime();
+   total=5;
+ }else{
+   $('timer').textContent='--:--';setDangerLevel(0,1);return;
+ }
+ const tick=()=>{
+   const left=Math.max(0,Math.ceil((end-Date.now())/1000));
+   $('timer').textContent=formatTime(left);
+   setDangerLevel(left,total);
+   if(left===0){clearInterval(timerInt);if(isHost())advanceTimeout().catch(e=>msg(e.message));}
+ };
+ tick();timerInt=setInterval(tick,250);
 }
 async function advanceTimeout(){
  if(busy||!game||game.status!=='playing')return;busy=true;
