@@ -29,9 +29,11 @@ button{border:0;background:linear-gradient(100deg,#47b8ed,#8b78f5);color:#08111f
 </section>
 <section id="lobby" class="hidden">
 <div class="card"><div class="row" style="align-items:center"><div><h2>Lobby</h2><p id="userLabel" class="small"></p></div><button id="logoutBtn" class="secondary" style="flex:0 0 auto">Keluar</button></div>
+<div id="roomSetupFields">
 <div style="margin:12px 0 10px"><label class="small" for="usernameInput">Username yang akan terlihat pemain lain</label><input id="usernameInput" type="text" maxlength="20" minlength="2" placeholder="Masukkan username (2–20 karakter)" autocomplete="nickname"></div>
 <div style="margin:12px 0 10px"><label class="small" for="wordMode">Mode kosakata (berlaku saat membuat room)</label><select id="wordMode" style="width:100%;background:#0b1221;border:1px solid #354463;color:white;border-radius:12px;padding:13px 14px"><option value="selected">Kosakata Terpilih</option><option value="free">Kosakata Bebas</option></select></div>
 <div class="row"><button id="createBtn">Buat Room</button><input id="roomCode" placeholder="Kode room"><button id="joinBtn" class="secondary">Gabung</button></div>
+</div>
 <div id="roomInfo" class="status">Buat room baru atau gabung dengan kode teman.</div>
 <div id="playersBox" class="players hidden"><div class="player" id="slot1">Pemain 1</div><div class="player" id="slot2">Menunggu pemain 2</div></div>
 <div class="row" style="margin-top:12px"><button id="startBtn" disabled>Mulai permainan</button><button id="leaveBtn" class="secondary">Keluar room</button></div>
@@ -43,7 +45,7 @@ button{border:0;background:linear-gradient(100deg,#47b8ed,#8b78f5);color:#08111f
 <div class="topstats"><div class="stat"><span class="small">Skor kamu</span><b id="myScore">0</b></div><div class="stat"><span class="small">Skor lawan</span><b id="oppScore">0</b></div><div class="stat"><span class="small">Target menang</span><b>10</b></div></div>
 <div class="status" id="roleStatus">Memuat peran…</div>
 <div id="guideWord" class="hidden"><p class="small">KATA RAHASIA (hanya pengarah)</p><div class="wordbox" id="secretWord"></div></div>
-<div id="freeWordPanel" class="hidden"><p class="small">MASUKKAN KATA RAHASIA • 30 DETIK</p><div class="row"><input id="freeWordInput" type="text" maxlength="20" autocomplete="off" placeholder="Masukkan 1–20 huruf"><button id="freeWordBtn">Kirim kata</button></div><p class="small">Gunakan satu kata saja: huruf A–Z, tanpa spasi, angka, atau simbol.</p></div>
+<div id="freeWordPanel" class="hidden"><p class="small">MASUKKAN KATA RAHASIA • 30 DETIK</p><div class="row"><input id="freeWordInput" type="text" maxlength="20" autocomplete="off" placeholder="Masukkan 1–20 huruf"><button id="freeWordBtn">Pilih kosakata</button></div><p class="small">Gunakan satu kata saja: huruf A–Z, tanpa spasi, angka, atau simbol.</p></div>
 <div id="guessPanel" class="hidden">
 <div id="announcement" class="announce hidden" aria-live="polite"></div>
 <label class="small">Jawaban tebakan (boleh diisi kapan saja)</label><div class="row"><input id="answerInput" placeholder="Tulis tebakanmu…"><button id="answerBtn">Kirim jawaban</button></div>
@@ -349,6 +351,7 @@ async function subscribeRoom() {
 
 async function enterRoom(r) {
   room = r;
+  $('roomSetupFields').classList.add('hidden');
   await subscribeRoom();
   await refreshRoom();
   startGameSync();
@@ -376,6 +379,7 @@ async function leaveCurrentRoom(){
   channel=null;room=null;players=[];game=null;lastObservedHint=null;lastHintEventKey=null;lastQuestionEventKey=null;lastGameSignature=null;
   clearInterval(timerInt);clearInterval(syncInterval);syncInterval=null;
   showLobby();
+  $('roomSetupFields').classList.remove('hidden');
   $('playersBox').classList.add('hidden');
   $('roomInfo').textContent='Kamu sudah keluar dari room.';
   $('globalMsg').classList.add('hidden');
