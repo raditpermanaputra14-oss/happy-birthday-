@@ -103,10 +103,10 @@ document.addEventListener('keydown',unlockGameAudio,{once:true,capture:true});
 // Audio dipetakan ke 300 detik waktu penebak agar ucapan 5-4-3-2-1
 // berada tepat pada lima detik terakhir timer game, bukan pada akhir file yang hening.
 const COUNTDOWN_GAME_SECONDS = 300;
-const COUNTDOWN_AUDIO_START = 4.0035;
-const COUNTDOWN_AUDIO_END = 310.9501;
-const COUNTDOWN_AUDIO_ACTIVE_SECONDS = COUNTDOWN_AUDIO_END - COUNTDOWN_AUDIO_START;
-const COUNTDOWN_AUDIO_RATE = COUNTDOWN_AUDIO_ACTIVE_SECONDS / COUNTDOWN_GAME_SECONDS;
+// File Rainbow Timers berdurasi 321.097 detik. Audio dipatok dari EKOR file: tepat 300 detik terakhir dipetakan ke 300 detik timer game. Dengan demikian ucapan 5-4-3-2-1 di bagian akhir file menjadi acuan nol timer, bukan dipercepat/diakhiri lebih awal.
+const COUNTDOWN_AUDIO_END = Number.isFinite(countdownAudio?.duration) && countdownAudio.duration>0 ? countdownAudio.duration : 321.0971;
+const COUNTDOWN_AUDIO_START = COUNTDOWN_AUDIO_END - COUNTDOWN_GAME_SECONDS;
+const COUNTDOWN_AUDIO_RATE = 1.0;
 function pauseCountdownAudio(){ if(countdownAudio && !countdownAudio.paused) countdownAudio.pause(); }
 function stopAllGameAudio(){
   pauseCountdownAudio();
@@ -127,7 +127,8 @@ function syncGuesserCountdown(left, phase){
   const elapsed=Math.max(0,Math.min(COUNTDOWN_GAME_SECONDS,COUNTDOWN_GAME_SECONDS-left));
   const target=COUNTDOWN_AUDIO_START+elapsed*COUNTDOWN_AUDIO_RATE;
   countdownAudio.playbackRate=COUNTDOWN_AUDIO_RATE;
-  if(!Number.isFinite(countdownAudio.currentTime)||Math.abs(countdownAudio.currentTime-target)>1.25){
+  // Koreksi drift lebih rapat agar angka 5,4,3,2,1 tidak meleset pada detik akhir.
+  if(!Number.isFinite(countdownAudio.currentTime)||Math.abs(countdownAudio.currentTime-target)>0.22){
     try{countdownAudio.currentTime=target;}catch(_){}
   }
   if(countdownAudio.paused){const result=countdownAudio.play();if(result?.catch)result.catch(e=>console.warn('[Countdown audio]',e));}
