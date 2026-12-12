@@ -99,11 +99,13 @@ function unlockGameAudio(){
 document.addEventListener('pointerdown',unlockGameAudio,{once:true,capture:true});
 document.addEventListener('keydown',unlockGameAudio,{once:true,capture:true});
 
-// Audio asli memiliki intro hening sekitar 4 detik dan bagian aktif sekitar 308 detik.
-// Pemetaan ini menyelaraskan 300 detik countdown game sampai tepat ke detik nol.
+// Audio asli: intro hening 4.00 detik dan bagian aktif berakhir sekitar 310.95 detik.
+// Audio dipetakan ke 300 detik waktu penebak agar ucapan 5-4-3-2-1
+// berada tepat pada lima detik terakhir timer game, bukan pada akhir file yang hening.
 const COUNTDOWN_GAME_SECONDS = 300;
-const COUNTDOWN_AUDIO_START = 4;
-const COUNTDOWN_AUDIO_ACTIVE_SECONDS = 308;
+const COUNTDOWN_AUDIO_START = 4.0035;
+const COUNTDOWN_AUDIO_END = 310.9501;
+const COUNTDOWN_AUDIO_ACTIVE_SECONDS = COUNTDOWN_AUDIO_END - COUNTDOWN_AUDIO_START;
 const COUNTDOWN_AUDIO_RATE = COUNTDOWN_AUDIO_ACTIVE_SECONDS / COUNTDOWN_GAME_SECONDS;
 function pauseCountdownAudio(){ if(countdownAudio && !countdownAudio.paused) countdownAudio.pause(); }
 function stopAllGameAudio(){
