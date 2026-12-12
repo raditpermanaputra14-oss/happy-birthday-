@@ -77,7 +77,7 @@ let lastObservedHint = null;
 let timerInt = null;
 const countdownAudio=$('guessCountdownAudio'), correctAudio=$('correctAudio'), wrongAudio=$('wrongAudio'), timeoutAudio=$('timeoutAudio');
 let audioUnlocked=false, lastPlayedResultKey='', timeoutSoundPlayedKey='';
-const COUNTDOWN_AUDIO_OFFSET=8.0; // hitungan 5-4-3-2-1 digeser 1 detik lebih lambat lagi
+const COUNTDOWN_AUDIO_OFFSET=6.0; // koreksi 2 detik lebih lambat agar suara 5 muncul saat timer game 00:05
 let countdownWasActive=false, countdownLastPhase=null;
 function unlockGameAudio(){
  if(audioUnlocked)return; audioUnlocked=true;
