@@ -77,7 +77,8 @@ let lastObservedHint = null;
 let timerInt = null;
 const countdownAudio=$('guessCountdownAudio'), correctAudio=$('correctAudio'), wrongAudio=$('wrongAudio'), timeoutAudio=$('timeoutAudio');
 let audioUnlocked=false, lastPlayedResultKey='', timeoutSoundPlayedKey='';
-const COUNTDOWN_AUDIO_OFFSET=7.0; // sehingga audio berada di detik ~302 saat timer game menunjukkan 00:05
+const COUNTDOWN_AUDIO_OFFSET=8.0; // hitungan 5-4-3-2-1 digeser 1 detik lebih lambat
+let countdownWasActive=false, countdownLastPhase=null;
 function unlockGameAudio(){
  if(audioUnlocked)return; audioUnlocked=true;
  [countdownAudio,correctAudio,wrongAudio,timeoutAudio].forEach(a=>{
@@ -88,22 +89,31 @@ function unlockGameAudio(){
 }
 document.addEventListener('pointerdown',unlockGameAudio,{once:true,capture:true});
 document.addEventListener('keydown',unlockGameAudio,{once:true,capture:true});
-function pauseCountdownAudio(){if(countdownAudio&&!countdownAudio.paused)countdownAudio.pause()}
+function pauseCountdownAudio(){
+ if(countdownAudio&&!countdownAudio.paused)countdownAudio.pause();
+ countdownWasActive=false;
+}
 function stopOneShotAudio(){[correctAudio,wrongAudio,timeoutAudio].forEach(a=>{a.pause();a.currentTime=0})}
 function playGameOneShot(a){
  if(!a)return; pauseCountdownAudio(); stopOneShotAudio(); a.currentTime=0;
  const p=a.play(); if(p&&p.catch)p.catch(e=>console.warn('[Audio]',e));
 }
 function syncGuesserCountdown(left,phase){
- const active=myRole()==='guesser'&&[1,3].includes(Number(phase))&&game?.status==='playing';
- if(!active||left<=0){pauseCountdownAudio();return}
- // Kecepatan asli 1x: setiap angka/detik tetap utuh, tanpa time-stretch.
- // Posisi dipatok pada sisa waktu server, termasuk setelah jeda fase pengarah.
- const elapsed=Math.max(0,Math.min(300,300-left));
- const target=COUNTDOWN_AUDIO_OFFSET+elapsed;
- countdownAudio.playbackRate=1;
- if(Math.abs((countdownAudio.currentTime||0)-target)>0.45){try{countdownAudio.currentTime=target}catch(_){}}
- if(countdownAudio.paused){const p=countdownAudio.play();if(p&&p.catch)p.catch(e=>console.warn('[Countdown]',e))}
+ const active=myRole()==='guesser'&&[1,3].includes(Number(phase))&&game?.status==='playing'&&left>0;
+ if(!active){pauseCountdownAudio();countdownLastPhase=null;return}
+ const phaseChanged=countdownLastPhase!==Number(phase);
+ // Sinkronkan hanya ketika mulai atau melanjutkan setelah jeda pengarah.
+ // Jangan terus-menerus seek saat audio berjalan karena menyebabkan suara patah-patah.
+ if(!countdownWasActive||countdownAudio.paused||phaseChanged){
+  const elapsed=Math.max(0,Math.min(300,300-left));
+  const target=Math.min(320,COUNTDOWN_AUDIO_OFFSET+elapsed);
+  try{countdownAudio.currentTime=target}catch(_){}
+  countdownAudio.playbackRate=1;
+  const p=countdownAudio.play();
+  if(p&&p.catch)p.catch(e=>console.warn('[Countdown]',e));
+  countdownWasActive=true;
+ }
+ countdownLastPhase=Number(phase);
 }
 function playResultAudioIfNeeded(){
  if(!game||Number(game.phase)!==4)return;
