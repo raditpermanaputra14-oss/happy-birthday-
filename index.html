@@ -13,7 +13,7 @@ h2{font-size:19px;margin:0 0 14px}h3{font-size:16px;margin:0 0 8px}p{color:var(-
 input,button{font:inherit;border-radius:12px;padding:13px 14px}input{width:100%;background:#0b1221;border:1px solid #354463;color:white;outline:none}input:focus{border-color:var(--a)}
 button{border:0;background:linear-gradient(100deg,#47b8ed,#8b78f5);color:#08111f;font-weight:800;cursor:pointer}button:disabled{opacity:.4;cursor:not-allowed}.secondary{background:#263450;color:#eaf1ff;border:1px solid #405276}.danger{background:#7f2940;color:white}.hidden{display:none!important}.muted{color:var(--muted)}.small{font-size:12px}.status{padding:10px 13px;border-radius:12px;background:#0b1425;border:1px solid var(--line);color:var(--muted);margin:10px 0}
 .players{display:grid;grid-template-columns:1fr 1fr;gap:10px}.player{padding:13px;background:#0b1425;border:1px solid var(--line);border-radius:14px}.player strong{display:block;margin-bottom:4px}.pill{display:inline-block;padding:5px 9px;border-radius:99px;background:#243553;color:#b9e7ff;font-size:11px;font-weight:800}
-.topstats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.stat{background:#0b1425;border:1px solid var(--line);padding:12px;border-radius:14px;text-align:center}.stat b{font-size:23px;display:block}.timer{font-variant-numeric:tabular-nums;color:color-mix(in srgb,var(--a) var(--danger-blue-pct),var(--danger-color) var(--danger-red-pct));transition:color 850ms linear}.stat,.player,.status{transition:border-color 850ms linear,background-color 850ms linear;border-color:color-mix(in srgb,var(--line) var(--border-blue-pct),var(--danger-color) var(--border-red-pct))}
+.topstats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.stat{background:#0b1425;border:1px solid var(--line);padding:12px;border-radius:14px;text-align:center}.stat b{font-size:23px;display:block}.timer{position:relative;isolation:isolate;overflow:visible;font-variant-numeric:tabular-nums;color:color-mix(in srgb,var(--a) var(--danger-blue-pct),var(--danger-color) var(--danger-red-pct));transition:color 850ms linear}.timer-shadow{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:5;pointer-events:none;font:inherit;font-weight:900;white-space:nowrap;color:inherit;text-shadow:0 0 12px currentColor;transform-origin:center;animation:timerShadowZoom var(--shadow-duration,5s) cubic-bezier(.16,.7,.25,1) forwards}@keyframes timerShadowZoom{0%{opacity:.9;transform:scale(1)}18%{opacity:.72}100%{opacity:0;transform:scale(3.2)}}.stat,.player,.status{transition:border-color 850ms linear,background-color 850ms linear;border-color:color-mix(in srgb,var(--line) var(--border-blue-pct),var(--danger-color) var(--border-red-pct))}
 .wordbox{font-size:26px;letter-spacing:2px;text-align:center;padding:20px;border:1px dashed #6682b6;border-radius:14px;background:#0b1425;font-weight:900}
 .answers{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}.answers button{min-height:55px}.announce{padding:18px;border-radius:16px;background:#172845;border:1px solid #42628d;text-align:center;font-size:18px;font-weight:800;margin:12px 0}
 .feed{max-height:170px;overflow:auto;font-size:13px;color:var(--muted)}.feed div{padding:7px 0;border-bottom:1px solid #26334d}
@@ -41,7 +41,7 @@ button{border:0;background:linear-gradient(100deg,#47b8ed,#8b78f5);color:#08111f
 </section>
 <section id="game" class="hidden">
 <div class="card">
-<div class="row" style="align-items:center"><div style="flex:1 1 180px"><div class="tag">PERTANDINGAN AKTIF</div><h2 id="phaseTitle">Fase 1 • Bertanya</h2></div><span class="pill timer" id="timer">05:00</span><button id="gameLeaveBtn" class="danger" type="button" style="flex:0 0 auto;padding:10px 12px">Keluar room</button></div>
+<div class="row" style="align-items:center"><div style="flex:1 1 180px"><div class="tag">PERTANDINGAN AKTIF</div><h2 id="phaseTitle">Fase 1 • Bertanya</h2></div><span class="pill timer" id="timer"><span id="timerText">05:00</span></span><button id="gameLeaveBtn" class="danger" type="button" style="flex:0 0 auto;padding:10px 12px">Keluar room</button></div>
 <div class="topstats"><div class="stat"><span class="small">Skor kamu</span><b id="myScore">0</b></div><div class="stat"><span class="small">Skor lawan</span><b id="oppScore">0</b></div><div class="stat"><span class="small">Target menang</span><b>10</b></div></div>
 <div class="status" id="roleStatus">Memuat peran…</div>
 <div id="guideWord" class="hidden"><p class="small">KATA RAHASIA (hanya pengarah)</p><div class="wordbox" id="secretWord"></div></div>
@@ -79,6 +79,7 @@ const countdownAudio=$('guessCountdownAudio'), correctAudio=$('correctAudio'), w
 let audioUnlocked=false, lastPlayedResultKey='', timeoutSoundPlayedKey='';
 const COUNTDOWN_AUDIO_OFFSET=6.0; // koreksi 2 detik lebih lambat agar suara 5 muncul saat timer game 00:05
 let countdownWasActive=false, countdownLastPhase=null;
+let timerShadowNode=null, timerShadowKeys=new Set();
 function unlockGameAudio(){
  if(audioUnlocked)return; audioUnlocked=true;
  [countdownAudio,correctAudio,wrongAudio,timeoutAudio].forEach(a=>{
@@ -270,16 +271,38 @@ function startTimer(){
    end=new Date(game.phase_ends_at).getTime();
    total=5;
  }else{
-   $('timer').textContent='--:--';setDangerLevel(0,1);return;
- }
- const tick=()=>{
-   const left=Math.max(0,Math.ceil((end-Date.now())/1000));
-   syncGuesserCountdown(left,phase);
+   $('timerText').textContent='--:--';setDangerLevel(0,1);return;
+   // Efek hanya untuk penebak pada sesi 5 menit (fase bertanya/menjawab).
+   if(role==='guesser'&&[1,3].includes(phase)){
+    const marks=new Set([300,240,180,120,60,30,10,9,8,7,6,5,4,3,2,1]);
+    if(marks.has(left)){
+     const duration=left<=10?1:5;
+     const key=`${game.id}|${game.round_no??''}|${phase}|${end}|${left}`;
+     if(!timerShadowKeys.has(key)){
+      timerShadowKeys.add(key);
+      timerShadowNode.remove();
+      timerShadowNode.textContent=formatTime(left);
+      timerShadowNode.style.setProperty('--shadow-duration',`${duration}s`);
+      timerShadowNode.style.animation='none';
+      timerEl.appendChild(timerShadowNode);
+      void timerShadowNode.offsetWidth;
+      timerShadowNode.style.animation='';
+      window.setTimeout(()=>{if(timerShadowNode?.parentNode)timerShadowNode.remove()},duration*1000+100);
+     }
+    }
+   }
+
    if(left===0&&[1,3].includes(phase)&&role==='guesser'){
     const key=`${game.id}|${game.round_no??''}|${game.guesser_deadline_at||game.phase_ends_at||''}`;
     if(timeoutSoundPlayedKey!==key){timeoutSoundPlayedKey=key;playGameOneShot(timeoutAudio)}
    }
-   $('timer').textContent=((phase===0)||(phase===2 && role==='guesser') ? 'WAKTU PENGARAH ' : '')+formatTime(left);
+ }
+ const timerEl=$('timer');
+ if(!timerShadowNode){timerShadowNode=document.createElement('span');timerShadowNode.className='timer-shadow';timerShadowNode.setAttribute('aria-hidden','true');}
+ const tick=()=>{
+   const left=Math.max(0,Math.ceil((end-Date.now())/1000));
+   syncGuesserCountdown(left,phase);
+   $('timerText').textContent=((phase===0)||(phase===2 && role==='guesser') ? 'WAKTU PENGARAH ' : '')+formatTime(left);
    const outcome=phase===4 ? (/BENAR/i.test(game.last_result||'')?'correct':(/SALAH/i.test(game.last_result||'')?'wrong':'timeout')) : 'timeout';
    setDangerLevel(left,total,outcome);
    if(left===0){clearInterval(timerInt);advanceTimeout().catch(e=>msg(e.message));}
