@@ -261,51 +261,48 @@ function startTimer(){
  clearInterval(timerInt);
  if(!game)return;
  const role=myRole(), phase=Number(game.phase);
- // Saat penebak menunggu arahan, tampilkan timer pengarah 30 detik.
- // Timer sesi penebak tetap tersimpan/jeda di server; yang terlihat adalah waktu pengarah.
+ // Timer pengarah dan timer sesi penebak menggunakan deadline masing-masing.
  let end,total;
- if(phase===0){end=new Date(game.phase_ends_at).getTime();total=30;}else if([1,3].includes(phase)){end=new Date(game.guesser_deadline_at || game.phase_ends_at).getTime();total=300;}else if(phase===2){
-   end=new Date(game.phase_ends_at).getTime();
-   total=30;
- }else if(phase===4){
-   end=new Date(game.phase_ends_at).getTime();
-   total=5;
- }else{
-   $('timerText').textContent='--:--';setDangerLevel(0,1);return;
-   // Efek hanya untuk penebak pada sesi 5 menit (fase bertanya/menjawab).
-   if(role==='guesser'&&[1,3].includes(phase)){
-    const marks=new Set([300,240,180,120,60,30,10,9,8,7,6,5,4,3,2,1]);
-    if(marks.has(left)){
-     const duration=left<=10?1:5;
-     const key=`${game.id}|${game.round_no??''}|${phase}|${end}|${left}`;
-     if(!timerShadowKeys.has(key)){
-      timerShadowKeys.add(key);
-      timerShadowNode.remove();
-      timerShadowNode.textContent=formatTime(left);
-      timerShadowNode.style.setProperty('--shadow-duration',`${duration}s`);
-      timerShadowNode.style.animation='none';
-      timerEl.appendChild(timerShadowNode);
-      void timerShadowNode.offsetWidth;
-      timerShadowNode.style.animation='';
-      window.setTimeout(()=>{if(timerShadowNode?.parentNode)timerShadowNode.remove()},duration*1000+100);
-     }
-    }
-   }
-
-   if(left===0&&[1,3].includes(phase)&&role==='guesser'){
-    const key=`${game.id}|${game.round_no??''}|${game.guesser_deadline_at||game.phase_ends_at||''}`;
-    if(timeoutSoundPlayedKey!==key){timeoutSoundPlayedKey=key;playGameOneShot(timeoutAudio)}
-   }
- }
+ if(phase===0){end=new Date(game.phase_ends_at).getTime();total=30;}
+ else if([1,3].includes(phase)){end=new Date(game.guesser_deadline_at || game.phase_ends_at).getTime();total=300;}
+ else if(phase===2){end=new Date(game.phase_ends_at).getTime();total=30;}
+ else if(phase===4){end=new Date(game.phase_ends_at).getTime();total=5;}
+ else{$('timerText').textContent='--:--';setDangerLevel(0,1);return;}
  const timerEl=$('timer');
- if(!timerShadowNode){timerShadowNode=document.createElement('span');timerShadowNode.className='timer-shadow';timerShadowNode.setAttribute('aria-hidden','true');}
  const tick=()=>{
    const left=Math.max(0,Math.ceil((end-Date.now())/1000));
    syncGuesserCountdown(left,phase);
    $('timerText').textContent=((phase===0)||(phase===2 && role==='guesser') ? 'WAKTU PENGARAH ' : '')+formatTime(left);
+   // Efek bayangan hanya untuk penebak selama sesi 5 menit.
+   // Pemicu dijalankan di dalam tick, setelah nilai left dihitung.
+   if(role==='guesser' && [1,3].includes(phase)){
+     const marks=[300,240,180,120,60,30,10,9,8,7,6,5,4,3,2,1];
+     if(marks.includes(left)){
+       const key=`${game.id}|${game.round_no??''}|${phase}|${end}|${left}`;
+       if(!timerShadowKeys.has(key)){
+         timerShadowKeys.add(key);
+         if(timerShadowNode?.parentNode)timerShadowNode.remove();
+         const shadow=document.createElement('span');
+         shadow.className='timer-shadow';
+         shadow.setAttribute('aria-hidden','true');
+         shadow.textContent=formatTime(left);
+         const duration=left<=10?1:5;
+         shadow.style.setProperty('--shadow-duration',`${duration}s`);
+         timerShadowNode=shadow;
+         timerEl.appendChild(shadow);
+         window.setTimeout(()=>{if(shadow.parentNode)shadow.remove();},duration*1000+150);
+       }
+     }
+   }
    const outcome=phase===4 ? (/BENAR/i.test(game.last_result||'')?'correct':(/SALAH/i.test(game.last_result||'')?'wrong':'timeout')) : 'timeout';
    setDangerLevel(left,total,outcome);
-   if(left===0){clearInterval(timerInt);advanceTimeout().catch(e=>msg(e.message));}
+   if(left===0){
+     if([1,3].includes(phase)&&role==='guesser'){
+       const key=`${game.id}|${game.round_no??''}|${game.guesser_deadline_at||game.phase_ends_at||''}`;
+       if(timeoutSoundPlayedKey!==key){timeoutSoundPlayedKey=key;playGameOneShot(timeoutAudio)}
+     }
+     clearInterval(timerInt);advanceTimeout().catch(e=>msg(e.message));
+   }
  };
  tick();timerInt=setInterval(tick,250);
 }
