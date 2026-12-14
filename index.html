@@ -80,6 +80,69 @@ button{border:0;background:linear-gradient(100deg,#47b8ed,#8b78f5);color:#08111f
 #game.guide-border-fade input::after,
 #game.guide-border-fade button::after{animation:none;filter:none}
 
+
+/* FIX: ring warna-warni yang kompatibel dengan browser mobile */
+#game.guide-border-shine .card,
+#game.guide-border-shine .stat,
+#game.guide-border-shine .player,
+#game.guide-border-shine .status,
+#game.guide-border-shine .wordbox,
+#game.guide-border-shine .announce,
+#game.guide-border-shine .pill,
+#game.guide-border-shine input,
+#game.guide-border-shine button{
+  position:relative;
+  z-index:1;
+}
+#game.guide-border-shine .card,
+#game.guide-border-shine .stat,
+#game.guide-border-shine .player,
+#game.guide-border-shine .status,
+#game.guide-border-shine .wordbox,
+#game.guide-border-shine .announce,
+#game.guide-border-shine .pill,
+#game.guide-border-shine input,
+#game.guide-border-shine button{
+  box-shadow:0 0 0 1px #ff315d,0 0 0 2px #ffb52e,
+             0 0 0 3px #f8ff54,0 0 0 4px #38f59b,
+             0 0 0 5px #32d8ff,0 0 0 6px #7b61ff,
+             0 0 0 7px #f34cff;
+  animation:guideRainbowGlow 1.15s linear infinite;
+}
+@keyframes guideRainbowGlow{
+  0%{filter:hue-rotate(0deg) brightness(1.15)}
+  100%{filter:hue-rotate(360deg) brightness(1.35)}
+}
+#game.guide-border-shine.guide-border-flash .card,
+#game.guide-border-shine.guide-border-flash .stat,
+#game.guide-border-shine.guide-border-flash .player,
+#game.guide-border-shine.guide-border-flash .status,
+#game.guide-border-shine.guide-border-flash .wordbox,
+#game.guide-border-shine.guide-border-flash .announce,
+#game.guide-border-shine.guide-border-flash .pill,
+#game.guide-border-shine.guide-border-flash input,
+#game.guide-border-shine.guide-border-flash button{
+  box-shadow:0 0 0 2px #fff,0 0 10px 4px #dffaff,0 0 18px 6px #fff;
+  animation:guideBorderFlash .08s ease-in-out infinite alternate;
+}
+@keyframes guideBorderFlash{
+  from{filter:brightness(1.1)}
+  to{filter:brightness(2.2)}
+}
+#game.guide-border-shine.guide-border-fade .card,
+#game.guide-border-shine.guide-border-fade .stat,
+#game.guide-border-shine.guide-border-fade .player,
+#game.guide-border-shine.guide-border-fade .status,
+#game.guide-border-shine.guide-border-fade .wordbox,
+#game.guide-border-shine.guide-border-fade .announce,
+#game.guide-border-shine.guide-border-fade .pill,
+#game.guide-border-shine.guide-border-fade input,
+#game.guide-border-shine.guide-border-fade button{
+  animation:none;
+  box-shadow:0 0 0 1px rgba(255,255,255,var(--guide-border-opacity,0));
+  transition:box-shadow .02s linear;
+}
+
 </style>
 </head>
 <body><main>
@@ -234,8 +297,8 @@ function syncRoleBgm(){
 function syncGuideBorderEffect(){
  const root=document.getElementById('game');
  if(!root)return;
- // Jam animasi mengikuti posisi aktual file musik, bukan hitungan mundur permainan.
- const active=!!(game&&game.status==='playing'&&myRole()==='guide'&&roleBgmAudio&&!roleBgmAudio.paused&&roleBgmActive);
+ // Efek hanya aktif saat akun adalah pengarah dan audio BGM benar-benar diputar.
+ const active=!!(game&&game.status==='playing'&&myRole()==='guide'&&roleBgmAudio&&!roleBgmAudio.paused);
  const t=active?Number(roleBgmAudio.currentTime):NaN;
  const flash=active&&t>=1.44&&t<1.47;
  const rainbow=active&&t>=1.47&&t<3.53;
