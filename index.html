@@ -232,6 +232,24 @@ button{border:0;background:linear-gradient(100deg,#47b8ed,#8b78f5);color:#08111f
   filter:brightness(.96)!important;
 }
 
+
+/* Kilau putih 01:44–01:55: kedip lambat di awal, makin cepat mendekati akhir */
+#game.guide-border-shine.guide-border-flash .card::after,
+#game.guide-border-shine.guide-border-flash .stat::after,
+#game.guide-border-shine.guide-border-flash .player::after,
+#game.guide-border-shine.guide-border-flash .status::after,
+#game.guide-border-shine.guide-border-flash .wordbox::after,
+#game.guide-border-shine.guide-border-flash .announce::after,
+#game.guide-border-shine.guide-border-flash .pill::after,
+#game.guide-border-shine.guide-border-flash input::after,
+#game.guide-border-shine.guide-border-flash button::after{
+ background:linear-gradient(90deg,#fff,#e9fbff,#fff)!important;
+ opacity:1!important;
+ filter:brightness(1.7);
+ animation:guideWhitePulse var(--guide-flash-duration,1.25s) ease-in-out infinite!important;
+}
+@keyframes guideWhitePulse{0%,100%{opacity:.35;filter:brightness(1)}50%{opacity:1;filter:brightness(2.4)}}
+
 </style>
 </head>
 <body><main>
@@ -295,7 +313,7 @@ const countdownAudio=$('guessCountdownAudio'), correctAudio=$('correctAudio'), w
 const roleBgmAudio=$('roleBgmAudio');
 const ROLE_BGM_FALLBACK_DURATION=274.528; // durasi file BGM yang disisipkan
 if(roleBgmAudio){roleBgmAudio.loop=true;roleBgmAudio.volume=1.0;roleBgmAudio.preload='none';}
-let roleBgmActive=false, roleBgmRoundKey='';
+let roleBgmActive=false, roleBgmRoundKey='', roleBgmSessionKey='';
 let audioUnlocked=false, lastPlayedResultKey='', timeoutSoundPlayedKey='';
 const COUNTDOWN_AUDIO_OFFSET=6.0; // koreksi 2 detik lebih lambat agar suara 5 muncul saat timer game 00:05
 let countdownWasActive=false, countdownLastPhase=null;
@@ -309,6 +327,53 @@ function unlockGameAudio(){
  });
 }
 document.addEventListener('pointerdown',unlockGameAudio,{once:true,capture:true});
+
+function expectedCountdownPosition(){
+ if(!game||!countdownAudio||myRole()!=='guesser'||![1,3].includes(Number(game.phase)))return null;
+ const end=new Date(game.guesser_deadline_at||game.phase_ends_at).getTime();
+ const left=Math.max(0,Math.ceil((end-Date.now())/1000));
+ return Math.min(320,COUNTDOWN_AUDIO_OFFSET+Math.max(0,Math.min(300,300-left)));
+}
+function guardGameMediaControls(audio,kind){
+ if(!audio)return;
+ audio.addEventListener('ratechange',()=>{if(audio.playbackRate!==1)audio.playbackRate=1});
+ audio.addEventListener('seeking',()=>{
+  if(kind==='bgm'&&game?.status==='playing'&&myRole()&&roleBgmAudio===audio){
+   const phase=Number(game.phase);const should=(myRole()==='guide'&&[0,1,2,3].includes(phase))||(myRole()==='guesser'&&phase===2);
+   if(should){const d=Number.isFinite(audio.duration)&&audio.duration>0?audio.duration:ROLE_BGM_FALLBACK_DURATION;const target=((getRoleBgmTimelinePosition()%d)+d)%d;if(Math.abs(audio.currentTime-target)>.35)try{audio.currentTime=target}catch(_){}}
+  }else if(kind==='countdown'){
+   const target=expectedCountdownPosition();if(target!==null&&Math.abs(audio.currentTime-target)>.5)try{audio.currentTime=target}catch(_){}
+  }
+ });
+}
+guardGameMediaControls(roleBgmAudio,'bgm');
+guardGameMediaControls(countdownAudio,'countdown');
+
+// Abaikan perintah jeda/seek dari kontrol media notifikasi selama ronde aktif.
+function gameBgmShouldRun(){
+ if(!game||game.status!=='playing')return false;
+ const ph=Number(game.phase),r=myRole();
+ return (r==='guide'&&[0,1,2,3].includes(ph))||(r==='guesser'&&ph===2);
+}
+if(roleBgmAudio){
+ roleBgmAudio.addEventListener('pause',()=>{
+  if(gameBgmShouldRun()&&!document.hidden)setTimeout(()=>{if(gameBgmShouldRun())syncRoleBgm()},120);
+ });
+}
+if(countdownAudio){
+ countdownAudio.addEventListener('pause',()=>{
+  if(!document.hidden&&game?.status==='playing'&&myRole()==='guesser'&&[1,3].includes(Number(game.phase))){
+   setTimeout(()=>{const e=new Date(game.guesser_deadline_at||game.phase_ends_at).getTime();const left=Math.max(0,Math.ceil((e-Date.now())/1000));if(left>0)syncGuesserCountdown(left,game.phase)},120);
+  }
+ });
+}
+if('mediaSession' in navigator && navigator.mediaSession?.setActionHandler){
+ ['pause','seekto','seekbackward','seekforward'].forEach(action=>{
+  try{navigator.mediaSession.setActionHandler(action,()=>{if(gameBgmShouldRun())syncRoleBgm()})}catch(_){ }
+ });
+}
+
+
 document.addEventListener('keydown',unlockGameAudio,{once:true,capture:true});
 function pauseCountdownAudio(){
  if(countdownAudio&&!countdownAudio.paused)countdownAudio.pause();
@@ -346,16 +411,17 @@ function pauseRoleBgm(){
 function getRoleBgmTimelinePosition(){
  if(!game)return 0;
  const phase=Number(game.phase);
- let total=0, endAt=null, phaseStartOffset=0;
- if(phase===0){total=30;endAt=game.phase_ends_at;phaseStartOffset=0;}
- else if(phase===1){total=300;endAt=game.guesser_deadline_at||game.phase_ends_at;phaseStartOffset=30;}
- else if(phase===2){total=30;endAt=game.phase_ends_at;phaseStartOffset=330;}
- else if(phase===3){total=300;endAt=game.guesser_deadline_at||game.phase_ends_at;phaseStartOffset=360;}
+ let endAt=null,phaseDuration=0,phaseOffset=0;
+ if(phase===0){endAt=game.phase_ends_at;phaseDuration=30;phaseOffset=0;}
+ else if(phase===1){endAt=game.guesser_deadline_at||game.phase_ends_at;phaseDuration=300;phaseOffset=30;}
+ else if(phase===2){endAt=game.phase_ends_at;phaseDuration=30;phaseOffset=330;}
+ else if(phase===3){endAt=game.guesser_deadline_at||game.phase_ends_at;phaseDuration=300;phaseOffset=360;}
  else return 0;
+ // Rekonstruksi waktu mulai ronde dari deadline fase aktif. Ini membuat musik
+ // tetap satu garis waktu bersama walau fase selesai lebih cepat dari batas waktunya.
  const endMs=endAt?new Date(endAt).getTime():Date.now();
- const left=Math.max(0,Math.min(total,(endMs-Date.now())/1000));
- const elapsed=Math.max(0,total-left);
- return phaseStartOffset+elapsed;
+ const roundStartMs=endMs-(phaseDuration+phaseOffset)*1000;
+ return Math.max(0,(Date.now()-roundStartMs)/1000);
 }
 function syncRoleBgm(){
  if(!roleBgmAudio||!game||game.status!=='playing'){
@@ -369,15 +435,20 @@ function syncRoleBgm(){
  if(!shouldPlay){pauseRoleBgm();return;}
  const duration=(Number.isFinite(roleBgmAudio.duration)&&roleBgmAudio.duration>0)
   ?roleBgmAudio.duration:ROLE_BGM_FALLBACK_DURATION;
+ const sessionKey=`${game.id}|${game.round_no??''}|${role}`;
+ const isNewRoleSession=sessionKey!==roleBgmSessionKey;
+ if(isNewRoleSession){roleBgmSessionKey=sessionKey;roleBgmActive=false;}
  const target=((getRoleBgmTimelinePosition()%duration)+duration)%duration;
- // Koreksi posisi hanya bila perlu agar musik tidak tersendat setiap tick.
+ // Posisi musik selalu mengikuti jam fase/deadline bersama, bukan lama tab terbuka.
+ // Saat ronde/role baru dimulai, fase 0 menghasilkan posisi 00:00.
  if(roleBgmAudio.readyState>=1){
   let drift=Math.abs(roleBgmAudio.currentTime-target);
   drift=Math.min(drift,Math.abs(drift-duration));
-  if(!roleBgmActive||roleBgmAudio.paused||drift>1.25){
+  if(isNewRoleSession||!roleBgmActive||roleBgmAudio.paused||drift>0.8){
    try{roleBgmAudio.currentTime=target;}catch(_){}
   }
  }
+ roleBgmAudio.playbackRate=1;
  if(roleBgmAudio.networkState===HTMLMediaElement.NETWORK_EMPTY)roleBgmAudio.load();
  const p=roleBgmAudio.play();
  if(p&&p.catch)p.catch(e=>console.warn('[Role BGM]',e));
@@ -404,8 +475,8 @@ function syncGuideBorderEffect(){
  // Efek hanya aktif saat akun adalah pengarah dan audio BGM benar-benar diputar.
  const active=!!(game&&game.status==='playing'&&myRole()==='guide'&&roleBgmAudio&&!roleBgmAudio.paused);
  const t=active?Number(roleBgmAudio.currentTime):NaN;
- const flash=active&&t>=104&&t<107;
- const rainbow=active&&t>=107&&t<233;
+ const flash=active&&t>=104&&t<115;
+ const rainbow=active&&t>=115&&t<233;
  const fade=active&&t>=233&&t<235;
  if(!(flash||rainbow||fade)){
   root.classList.remove('guide-border-shine','guide-border-flash','guide-border-fade');
@@ -417,6 +488,8 @@ function syncGuideBorderEffect(){
  root.classList.toggle('guide-border-fade',fade);
  if(fade)root.style.setProperty('--guide-border-opacity',String(Math.max(0,Math.min(1,(235-t)/2))));
  else root.style.setProperty('--guide-border-opacity','1');
+ if(flash){const progress=Math.max(0,Math.min(1,(t-104)/11));const speed=1.25-(progress*1.05);root.style.setProperty('--guide-flash-duration',speed.toFixed(3)+'s');}
+ else root.style.removeProperty('--guide-flash-duration');
 }
 
 function playResultAudioIfNeeded(){
@@ -813,7 +886,27 @@ $('gameLeaveBtn').onclick=leaveCurrentRoom;
 $('questionBtn').onclick=async()=>{try{const q=$('questionInput').value.trim();if(!q)throw Error('Tulis pertanyaan terlebih dahulu.');await call('tw_send_question',{p_room_id:room.id,p_question:q});$('questionInput').value=''}catch(e){msg(e.message)}};
 $('answerBtn').onclick=async()=>{try{const a=$('answerInput').value.trim();if(!a)throw Error('Tulis jawaban terlebih dahulu.');await call('tw_submit_answer',{p_room_id:room.id,p_answer:a});$('answerInput').value=''}catch(e){msg(e.message)}};
 document.querySelectorAll('[data-guide]').forEach(b=>b.onclick=async()=>{try{await call('tw_send_hint',{p_room_id:room.id,p_hint:b.dataset.guide})}catch(e){msg(e.message)}});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&room){refreshGame().then(()=>{if(game?.status==='playing'&&game.phase_ends_at&&Date.now()>=new Date(game.phase_ends_at).getTime())return advanceTimeout()}).catch(e=>console.warn('[Visibility sync]',e))}});
+async function resyncAfterAppReturn(){
+ if(!room)return;
+ try{
+  await refreshGame();
+  if(game?.status==='playing'){
+   // Deadline server tetap berjalan saat aplikasi tertutup/notifikasi dibuka.
+   // Hitung ulang timer dari deadline absolut dan pulihkan audio di posisi timeline bersama.
+   startTimer();syncRoleBgm();
+   const phase=Number(game.phase);
+   if([1,3].includes(phase)&&myRole()==='guesser'){
+    const end=new Date(game.guesser_deadline_at||game.phase_ends_at).getTime();
+    syncGuesserCountdown(Math.max(0,Math.ceil((end-Date.now())/1000)),phase);
+   }
+   if(game.phase_ends_at&&Date.now()>=new Date(game.phase_ends_at).getTime())await advanceTimeout();
+  }
+ }catch(e){console.warn('[Resume sync]',e)}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)resyncAfterAppReturn()});
+window.addEventListener('pageshow',()=>resyncAfterAppReturn());
+window.addEventListener('focus',()=>resyncAfterAppReturn());
+
 db.auth.onAuthStateChange((_event,session)=>{if(!session){pauseCountdownAudio();pauseRoleBgm();stopOneShotAudio();clearInterval(timerInt);clearInterval(syncInterval);syncInterval=null;user=null;room=null;showAuth()}});
 setInterval(syncGuideBorderEffect,10);
 init().catch(e=>msg(e.message));
