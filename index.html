@@ -19,6 +19,67 @@ button{border:0;background:linear-gradient(100deg,#47b8ed,#8b78f5);color:#08111f
 .feed{max-height:170px;overflow:auto;font-size:13px;color:var(--muted)}.feed div{padding:7px 0;border-bottom:1px solid #26334d}
 @supports not (overflow:clip){html,body{overflow-x:hidden}}
 @media(max-width:560px){main{padding:16px 12px}.card{padding:16px}.topstats{grid-template-columns:repeat(3,1fr)}.stat b{font-size:19px}.players{grid-template-columns:1fr 1fr}}
+
+/* Efek garis tepi berwarna mengikuti detik BGM khusus tampilan pengarah. */
+#game.guide-border-shine .card,
+#game.guide-border-shine .stat,
+#game.guide-border-shine .player,
+#game.guide-border-shine .status,
+#game.guide-border-shine .wordbox,
+#game.guide-border-shine .announce,
+#game.guide-border-shine .pill,
+#game.guide-border-shine input,
+#game.guide-border-shine button{
+ position:relative;isolation:isolate;
+}
+#game.guide-border-shine .card::after,
+#game.guide-border-shine .stat::after,
+#game.guide-border-shine .player::after,
+#game.guide-border-shine .status::after,
+#game.guide-border-shine .wordbox::after,
+#game.guide-border-shine .announce::after,
+#game.guide-border-shine .pill::after,
+#game.guide-border-shine input::after,
+#game.guide-border-shine button::after{
+ content:"";position:absolute;inset:-1px;border-radius:inherit;padding:2px;
+ background:linear-gradient(110deg,#ff315d,#ffb52e,#f8ff54,#38f59b,#32d8ff,#7b61ff,#f34cff,#ff315d);
+ -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+ -webkit-mask-composite:xor;mask-composite:exclude;
+ opacity:var(--guide-border-opacity,1);pointer-events:none;z-index:8;
+}
+#game.guide-border-shine .card::after,
+#game.guide-border-shine .stat::after,
+#game.guide-border-shine .player::after,
+#game.guide-border-shine .status::after,
+#game.guide-border-shine .wordbox::after,
+#game.guide-border-shine .announce::after,
+#game.guide-border-shine .pill::after,
+#game.guide-border-shine input::after,
+#game.guide-border-shine button::after{animation:guideRainbowFlow 1.8s linear infinite}
+@keyframes guideRainbowFlow{to{filter:hue-rotate(360deg)}}
+#game.guide-border-shine.guide-border-flash .card::after,
+#game.guide-border-shine.guide-border-flash .stat::after,
+#game.guide-border-shine.guide-border-flash .player::after,
+#game.guide-border-shine.guide-border-flash .status::after,
+#game.guide-border-shine.guide-border-flash .wordbox::after,
+#game.guide-border-shine.guide-border-flash .announce::after,
+#game.guide-border-shine.guide-border-flash .pill::after,
+#game.guide-border-shine.guide-border-flash input::after,
+#game.guide-border-shine.guide-border-flash button::after{
+ background:linear-gradient(90deg,#fff,#dffaff,#fff);opacity:1;filter:brightness(2.1);
+ animation:guideBorderFlash .02s linear both;
+}
+@keyframes guideBorderFlash{0%{opacity:.25;filter:brightness(1)}50%{opacity:1;filter:brightness(2.5)}100%{opacity:.8;filter:brightness(1.8)}}
+#game.guide-border-fade .card::after,
+#game.guide-border-fade .stat::after,
+#game.guide-border-fade .player::after,
+#game.guide-border-fade .status::after,
+#game.guide-border-fade .wordbox::after,
+#game.guide-border-fade .announce::after,
+#game.guide-border-fade .pill::after,
+#game.guide-border-fade input::after,
+#game.guide-border-fade button::after{animation:none;filter:none}
+
 </style>
 </head>
 <body><main>
@@ -168,6 +229,27 @@ function syncRoleBgm(){
  if(p&&p.catch)p.catch(e=>console.warn('[Role BGM]',e));
  roleBgmActive=true;
  roleBgmRoundKey=`${game.id}|${game.round_no??''}`;
+}
+
+function syncGuideBorderEffect(){
+ const root=document.getElementById('game');
+ if(!root)return;
+ // Jam animasi mengikuti posisi aktual file musik, bukan hitungan mundur permainan.
+ const active=!!(game&&game.status==='playing'&&myRole()==='guide'&&roleBgmAudio&&!roleBgmAudio.paused&&roleBgmActive);
+ const t=active?Number(roleBgmAudio.currentTime):NaN;
+ const flash=active&&t>=1.44&&t<1.47;
+ const rainbow=active&&t>=1.47&&t<3.53;
+ const fade=active&&t>=3.53&&t<3.55;
+ if(!(flash||rainbow||fade)){
+  root.classList.remove('guide-border-shine','guide-border-flash','guide-border-fade');
+  root.style.removeProperty('--guide-border-opacity');
+  return;
+ }
+ root.classList.add('guide-border-shine');
+ root.classList.toggle('guide-border-flash',flash);
+ root.classList.toggle('guide-border-fade',fade);
+ if(fade)root.style.setProperty('--guide-border-opacity',String(Math.max(0,Math.min(1,(3.55-t)/0.02))));
+ else root.style.setProperty('--guide-border-opacity','1');
 }
 
 function playResultAudioIfNeeded(){
@@ -566,5 +648,6 @@ $('answerBtn').onclick=async()=>{try{const a=$('answerInput').value.trim();if(!a
 document.querySelectorAll('[data-guide]').forEach(b=>b.onclick=async()=>{try{await call('tw_send_hint',{p_room_id:room.id,p_hint:b.dataset.guide})}catch(e){msg(e.message)}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&room){refreshGame().then(()=>{if(game?.status==='playing'&&game.phase_ends_at&&Date.now()>=new Date(game.phase_ends_at).getTime())return advanceTimeout()}).catch(e=>console.warn('[Visibility sync]',e))}});
 db.auth.onAuthStateChange((_event,session)=>{if(!session){pauseCountdownAudio();pauseRoleBgm();stopOneShotAudio();clearInterval(timerInt);clearInterval(syncInterval);syncInterval=null;user=null;room=null;showAuth()}});
+setInterval(syncGuideBorderEffect,10);
 init().catch(e=>msg(e.message));
 </script></body></html>
