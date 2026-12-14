@@ -81,7 +81,7 @@ let timerInt = null;
 const countdownAudio=$('guessCountdownAudio'), correctAudio=$('correctAudio'), wrongAudio=$('wrongAudio'), timeoutAudio=$('timeoutAudio');
 const roleBgmAudio=$('roleBgmAudio');
 const ROLE_BGM_FALLBACK_DURATION=274.528; // durasi file BGM yang disisipkan
-if(roleBgmAudio){roleBgmAudio.loop=true;roleBgmAudio.volume=0.28;roleBgmAudio.preload='none';}
+if(roleBgmAudio){roleBgmAudio.loop=true;roleBgmAudio.volume=0.65;roleBgmAudio.preload='none';}
 let roleBgmActive=false, roleBgmRoundKey='';
 let audioUnlocked=false, lastPlayedResultKey='', timeoutSoundPlayedKey='';
 const COUNTDOWN_AUDIO_OFFSET=6.0; // koreksi 2 detik lebih lambat agar suara 5 muncul saat timer game 00:05
