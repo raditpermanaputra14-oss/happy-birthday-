@@ -187,6 +187,51 @@ button{border:0;background:linear-gradient(100deg,#47b8ed,#8b78f5);color:#08111f
  100%{background-position:0 0,300% 50%}
 }
 
+
+/* Tombol Keluar Room: pertahankan bentuk asli, jangan ikut animasi garis kotak */
+#game #gameLeaveBtn{
+  display:inline-flex!important;
+  align-items:center;
+  justify-content:center;
+  box-sizing:border-box;
+  width:auto!important;
+  min-width:0!important;
+  max-width:100%;
+  min-height:44px;
+  flex:0 0 auto!important;
+  align-self:flex-start;
+  margin:8px 0 2px auto!important;
+  padding:10px 12px!important;
+  border:0!important;
+  border-radius:12px!important;
+  background:#7f2940!important;
+  color:#fff!important;
+  box-shadow:none!important;
+  outline:none!important;
+  filter:none!important;
+  transform:none!important;
+  isolation:auto!important;
+  position:static!important;
+}
+#game.guide-border-shine #gameLeaveBtn::before,
+#game.guide-border-shine #gameLeaveBtn::after,
+#game #gameLeaveBtn::before,
+#game #gameLeaveBtn::after{
+  content:none!important;
+  display:none!important;
+  animation:none!important;
+  background:none!important;
+  box-shadow:none!important;
+  border:0!important;
+  padding:0!important;
+}
+#game #gameLeaveBtn:focus,
+#game #gameLeaveBtn:active{
+  outline:none!important;
+  box-shadow:none!important;
+  filter:brightness(.96)!important;
+}
+
 </style>
 </head>
 <body><main>
