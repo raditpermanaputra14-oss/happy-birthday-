@@ -113,8 +113,6 @@ button{border:0;background:linear-gradient(100deg,#47b8ed,#8b78f5);color:#08111f
   0%{filter:hue-rotate(0deg) brightness(1.15)}
   100%{filter:hue-rotate(360deg) brightness(1.35)}
 }
-/* Kilatan dikendalikan hanya oleh pseudo-element agar tidak ada kedipan cepat
-   kedua dari box-shadow elemen yang menimpa tempo awal. */
 #game.guide-border-shine.guide-border-flash .card,
 #game.guide-border-shine.guide-border-flash .stat,
 #game.guide-border-shine.guide-border-flash .player,
@@ -124,7 +122,8 @@ button{border:0;background:linear-gradient(100deg,#47b8ed,#8b78f5);color:#08111f
 #game.guide-border-shine.guide-border-flash .pill,
 #game.guide-border-shine.guide-border-flash input,
 #game.guide-border-shine.guide-border-flash button{
-  animation:none!important;
+  box-shadow:0 0 0 2px #fff,0 0 10px 4px #dffaff,0 0 18px 6px #fff;
+  animation:guideBorderFlash .08s ease-in-out infinite alternate;
 }
 @keyframes guideBorderFlash{
   from{filter:brightness(1.1)}
@@ -249,10 +248,7 @@ button{border:0;background:linear-gradient(100deg,#47b8ed,#8b78f5);color:#08111f
  filter:brightness(1.7);
  animation:guideWhitePulse var(--guide-flash-duration,1.25s) ease-in-out infinite!important;
 }
-@keyframes guideWhitePulse{
-  0%,100%{opacity:.18;filter:brightness(1)}
-  50%{opacity:1;filter:brightness(2.5)}
-}
+@keyframes guideWhitePulse{0%,100%{opacity:.35;filter:brightness(1)}50%{opacity:1;filter:brightness(2.4)}}
 
 </style>
 </head>
@@ -492,14 +488,7 @@ function syncGuideBorderEffect(){
  root.classList.toggle('guide-border-fade',fade);
  if(fade)root.style.setProperty('--guide-border-opacity',String(Math.max(0,Math.min(1,(235-t)/2))));
  else root.style.setProperty('--guide-border-opacity','1');
- if(flash){
-  const progress=Math.max(0,Math.min(1,(t-104)/11));
-  // Mulai sangat lambat (2,8 detik per kedipan), lalu akselerasi
-  // bertahap dan makin cepat menjelang 01:55 (0,18 detik).
-  const eased=progress*progress;
-  const speed=2.8-(eased*2.62);
-  root.style.setProperty('--guide-flash-duration',speed.toFixed(3)+'s');
- }
+ if(flash){const progress=Math.max(0,Math.min(1,(t-104)/11));const speed=1.25-(progress*1.05);root.style.setProperty('--guide-flash-duration',speed.toFixed(3)+'s');}
  else root.style.removeProperty('--guide-flash-duration');
 }
 
