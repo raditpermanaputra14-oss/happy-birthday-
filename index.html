@@ -114,26 +114,27 @@ button{border:0;background:linear-gradient(100deg,#47b8ed,#8b78f5);color:#08111f
   100%{filter:hue-rotate(360deg) brightness(1.35)}
 }
 
-/* Teks pada layar pengarah bergerak seperti menari mengikuti BGM (1:55–3:53). */
-#game.guide-text-dance :is(h1,h2,h3,p,label,span,strong,b,small,button,.wordbox,.announce,.status,.pill,.stat,.player){
-  transform-origin:center;
-  animation:guideTextDance .72s ease-in-out infinite;
+/* Animasi tarian untuk seluruh elemen teks pada layar pengarah, 1:55–3:53. */
+#game.guide-text-dance :is(h1,h2,h3,h4,p,label,span,strong,b,small,button,
+  .status,.wordbox,.announce,.pill,.stat,.player,.answers,.card,.row,
+  [id="roleStatus"],[id="questionReceived"],[id="secretWord"],[id="announcement"],[id="resultText"]){
+  transform-origin:center center !important;
+  animation:guideTextDance .68s ease-in-out infinite !important;
   will-change:transform;
 }
-#game.guide-text-dance :is(h1,h2,h3,p,label,span,strong,b,small,button,.wordbox,.announce,.status,.pill,.stat,.player):nth-child(2n){
-  animation-delay:-.18s;
+#game.guide-text-dance :is(h1,h2,h3,h4,p,label,span,strong,b,small,button,
+  .status,.wordbox,.announce,.pill,.stat,.player,.answers,.card,.row):nth-child(2n){
+  animation-delay:-.17s !important;
 }
-#game.guide-text-dance :is(h1,h2,h3,p,label,span,strong,b,small,button,.wordbox,.announce,.status,.pill,.stat,.player):nth-child(3n){
-  animation-delay:-.36s;
+#game.guide-text-dance :is(h1,h2,h3,h4,p,label,span,strong,b,small,button,
+  .status,.wordbox,.announce,.pill,.stat,.player,.answers,.card,.row):nth-child(3n){
+  animation-delay:-.34s !important;
 }
 @keyframes guideTextDance{
-  0%,100%{transform:translateY(0) rotate(0deg) scale(1)}
-  25%{transform:translateY(-4px) rotate(-2deg) scale(1.025)}
-  50%{transform:translateY(1px) rotate(0deg) scale(.99)}
-  75%{transform:translateY(-3px) rotate(2deg) scale(1.02)}
-}
-@media(prefers-reduced-motion:reduce){
-  #game.guide-text-dance :is(h1,h2,h3,p,label,span,strong,b,small,button,.wordbox,.announce,.status,.pill,.stat,.player){animation:none;will-change:auto}
+  0%,100%{transform:translate3d(0,0,0) rotate(0deg) scale(1)}
+  25%{transform:translate3d(0,-5px,0) rotate(-2.5deg) scale(1.035)}
+  50%{transform:translate3d(0,2px,0) rotate(0deg) scale(.985)}
+  75%{transform:translate3d(0,-4px,0) rotate(2.5deg) scale(1.025)}
 }
 #game.guide-border-shine.guide-border-flash .card,
 #game.guide-border-shine.guide-border-flash .stat,
@@ -512,7 +513,7 @@ function syncGuideBorderEffect(){
  const flash=active&&t>=104&&t<115;
  const rainbow=active&&t>=115&&t<233;
  const fade=active&&t>=233&&t<235;
- root.classList.toggle('guide-text-dance',rainbow);
+ root.classList.toggle('guide-text-dance',!!(active&&t>=115&&t<233));
  if(!(flash||rainbow||fade)){
   root.classList.remove('guide-border-shine','guide-border-flash','guide-border-fade','guide-text-dance');
   root.style.removeProperty('--guide-border-opacity');
