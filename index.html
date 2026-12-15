@@ -123,11 +123,11 @@ button{border:0;background:linear-gradient(100deg,#47b8ed,#8b78f5);color:#08111f
 #game.guide-border-shine.guide-border-flash input,
 #game.guide-border-shine.guide-border-flash button{
   box-shadow:0 0 0 2px #fff,0 0 10px 4px #dffaff,0 0 18px 6px #fff;
-  animation:guideBorderFlash .08s ease-in-out infinite alternate;
+  animation:guideBorderFlash var(--guide-flash-duration,1.25s) ease-in-out infinite alternate;
 }
 @keyframes guideBorderFlash{
-  from{filter:brightness(1.1)}
-  to{filter:brightness(2.2)}
+  0%,100%{filter:brightness(1.1)}
+  50%{filter:brightness(2.2)}
 }
 #game.guide-border-shine.guide-border-fade .card,
 #game.guide-border-shine.guide-border-fade .stat,
@@ -407,6 +407,7 @@ function pauseRoleBgm(){
  if(borderRoot){borderRoot.classList.remove('guide-border-shine','guide-border-flash','guide-border-fade');borderRoot.style.removeProperty('--guide-border-opacity');}
  if(roleBgmAudio&&!roleBgmAudio.paused)roleBgmAudio.pause();
  roleBgmActive=false;
+ roleBgmLastPhaseKey='';
 }
 function getRoleBgmTimelinePosition(){
  if(!game)return 0;
@@ -423,31 +424,42 @@ function getRoleBgmTimelinePosition(){
  const roundStartMs=endMs-(phaseDuration+phaseOffset)*1000;
  return Math.max(0,(Date.now()-roundStartMs)/1000);
 }
+let roleBgmLastPhaseKey='';
 function syncRoleBgm(){
  if(!roleBgmAudio||!game||game.status!=='playing'){
   pauseRoleBgm();return;
  }
  const role=myRole(), phase=Number(game.phase);
- // Pengarah: musik berjalan pada seluruh fase aktif (memilih kata, menunggu,
- // memberi arahan, dan menunggu jawaban). Penebak: hanya saat menunggu arahan.
+ // Pengarah memutar BGM terus-menerus di semua fase ronde.
+ // Penebak hanya memutar BGM saat menunggu arahan (fase 2).
  const shouldPlay=(role==='guide'&&[0,1,2,3].includes(phase))||
                   (role==='guesser'&&phase===2);
  if(!shouldPlay){pauseRoleBgm();return;}
+
  const duration=(Number.isFinite(roleBgmAudio.duration)&&roleBgmAudio.duration>0)
   ?roleBgmAudio.duration:ROLE_BGM_FALLBACK_DURATION;
  const sessionKey=`${game.id}|${game.round_no??''}|${role}`;
+ const phaseKey=`${game.id}|${game.round_no??''}|${phase}`;
  const isNewRoleSession=sessionKey!==roleBgmSessionKey;
- if(isNewRoleSession){roleBgmSessionKey=sessionKey;roleBgmActive=false;}
- const target=((getRoleBgmTimelinePosition()%duration)+duration)%duration;
- // Posisi musik selalu mengikuti jam fase/deadline bersama, bukan lama tab terbuka.
- // Saat ronde/role baru dimulai, fase 0 menghasilkan posisi 00:00.
- if(roleBgmAudio.readyState>=1){
-  let drift=Math.abs(roleBgmAudio.currentTime-target);
-  drift=Math.min(drift,Math.abs(drift-duration));
-  if(isNewRoleSession||!roleBgmActive||roleBgmAudio.paused||drift>0.8){
-   try{roleBgmAudio.currentTime=target;}catch(_){}
-  }
+ const isNewPhase=phaseKey!==roleBgmLastPhaseKey;
+
+ if(isNewRoleSession){
+  roleBgmSessionKey=sessionKey;
+  roleBgmActive=false;
  }
+ const target=((getRoleBgmTimelinePosition()%duration)+duration)%duration;
+
+ // Pengarah tidak pernah di-seek ketika fase berubah atau setelah mengirim arahan/
+ // menerima pertanyaan. Audio dibiarkan berjalan dari posisi terakhir agar mulus.
+ // Penebak menyelaraskan posisi tepat saat masuk fase menunggu arahan.
+ const shouldAlign=(role==='guesser'&&(isNewRoleSession||isNewPhase))||
+                   (role==='guide'&&isNewRoleSession);
+ if(shouldAlign&&roleBgmAudio.readyState>=1){
+  try{roleBgmAudio.currentTime=target;}catch(_){}
+ }
+ roleBgmLastPhaseKey=phaseKey;
+
+ roleBgmAudio.loop=true;
  roleBgmAudio.playbackRate=1;
  if(roleBgmAudio.networkState===HTMLMediaElement.NETWORK_EMPTY)roleBgmAudio.load();
  const p=roleBgmAudio.play();
