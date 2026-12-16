@@ -510,7 +510,7 @@ function syncGuideBorderEffect(){
  // Efek hanya aktif saat akun adalah pengarah dan audio BGM benar-benar diputar.
  const active=!!(game&&game.status==='playing'&&myRole()==='guide'&&roleBgmAudio&&!roleBgmAudio.paused);
  const t=active?Number(roleBgmAudio.currentTime):NaN;
- const flash=active&&t>=104&&t<115;
+ const flash=active&&t>=105&&t<116;
  const rainbow=active&&t>=115&&t<233;
  const fade=active&&t>=233&&t<235;
  root.classList.toggle('guide-text-dance',!!(active&&t>=115&&t<233));
@@ -524,7 +524,7 @@ function syncGuideBorderEffect(){
  root.classList.toggle('guide-border-fade',fade);
  if(fade)root.style.setProperty('--guide-border-opacity',String(Math.max(0,Math.min(1,(235-t)/2))));
  else root.style.setProperty('--guide-border-opacity','1');
- if(flash){const progress=Math.max(0,Math.min(1,(t-104)/11));const speed=1.25-(progress*1.05);root.style.setProperty('--guide-flash-duration',speed.toFixed(3)+'s');}
+ if(flash){const progress=Math.max(0,Math.min(1,(t-105)/11));const speed=1.25-(progress*1.05);root.style.setProperty('--guide-flash-duration',speed.toFixed(3)+'s');}
  else root.style.removeProperty('--guide-flash-duration');
 }
 
