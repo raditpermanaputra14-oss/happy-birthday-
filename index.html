@@ -19,11 +19,11 @@
   #crosshair{position:absolute;left:50%;top:50%;width:10px;height:10px;transform:translate(-50%,-50%);opacity:.6}
   #crosshair:before,#crosshair:after{content:"";position:absolute;background:#d9eaff;border-radius:2px}
   #crosshair:before{width:10px;height:1px;top:4px}#crosshair:after{height:10px;width:1px;left:4px}
-  #controls{position:absolute;left:16px;right:16px;bottom:max(15px,env(safe-area-inset-bottom));display:flex;justify-content:space-between;align-items:end;pointer-events:none}
+  #controls{position:absolute;left:16px;right:16px;bottom:max(15px,env(safe-area-inset-bottom));display:flex;justify-content:space-between;align-items:end;pointer-events:none} #interactBtn{pointer-events:auto;touch-action:manipulation;min-width:112px}
   #stick{width:112px;height:112px;border:1px solid #9db4d866;background:#09111d88;border-radius:50%;position:relative;pointer-events:auto;touch-action:none}
   #knob{position:absolute;width:46px;height:46px;border-radius:50%;background:#b8d7f055;border:1px solid #c8e5ff99;left:32px;top:32px}
   #lookhint{font-size:10px;color:#d2e2f5aa;text-align:right;margin:0 4px 8px}
-  #mapPanel{display:none;position:absolute;right:12px;top:58px;width:min(62vw,360px);aspect-ratio:1;background:#07101bee;border:1px solid #9ab4d477;border-radius:12px;padding:7px;pointer-events:none}
+  #mapPanel{display:none;position:absolute;right:12px;top:58px;width:min(30vw,220px);max-height:52vh;aspect-ratio:1;background:#07101bee;border:1px solid #9ab4d477;border-radius:12px;padding:7px;pointer-events:none}
   #map{width:100%;height:100%;display:block}
   #message{position:absolute;left:50%;top:64%;transform:translate(-50%,-50%);text-align:center;background:#06101bd9;border:1px solid #8fb5dc66;border-radius:14px;padding:14px 18px;max-width:85%;font-size:13px;display:none}
   #start{position:fixed;inset:0;z-index:5;background:radial-gradient(ellipse at center,#17263b 0%,#070b12 65%,#020306 100%);display:flex;align-items:center;justify-content:center;padding:22px}
@@ -110,22 +110,33 @@ function rebuild(){
  // Select four dead-end alcoves as colored locked rooms, well away from the spawn.
  let dead=[];for(let z=3;z<N-3;z++)for(let x=3;x<N-3;x++){if(grid[z][x]===0&&neighbors(x,z).length===1&&Math.abs(x-1)+Math.abs(z-1)>12&&Math.abs(x-(N-2))+Math.abs(z-(N-2))>5)dead.push([x,z])}
  dead.sort(()=>rand()-.5);
- const chosen=[];for(const p of dead){if(chosen.every(q=>Math.abs(q[0]-p[0])+Math.abs(q[1]-p[1])>8)){chosen.push(p);if(chosen.length===4)break}}
+ const chosen=[];for(const p of dead){if(chosen.every(q=>Math.abs(q[0]-p[0])+Math.abs(q[1]-p[1])>10)){chosen.push(p);if(chosen.length===4)break}}
  const colors=['kuning','biru','merah','hijau'];
- while(chosen.length<4){let x=5+Math.floor(rand()*(N-10)),z=5+Math.floor(rand()*(N-10));if(grid[z][x]===0&&!chosen.some(p=>p[0]===x&&p[1]===z))chosen.push([x,z])}
+ while(chosen.length<4){let x=6+Math.floor(rand()*(N-12)),z=6+Math.floor(rand()*(N-12));if(grid[z][x]===0&&!chosen.some(p=>Math.abs(p[0]-x)<6&&Math.abs(p[1]-z)<6))chosen.push([x,z])}
+ // Expand each locked room into a spacious chamber, with solid perimeter walls.
+ for(const [cx,cz] of chosen){
+   for(let rz=-3;rz<=3;rz++)for(let rx=-3;rx<=3;rx++){
+     const x=cx+rx,z=cz+rz;if(x<=0||z<=0||x>=N-1||z>=N-1)continue;
+     grid[z][x]=(Math.abs(rx)===3||Math.abs(rz)===3)?1:0;
+   }
+ }
+ // Rebuild wall meshes after carving the chambers.
+ wallGroup.clear();
+ for(let z=0;z<N;z++)for(let x=0;x<N;x++)if(grid[z][x]){
+   let m=new THREE.Mesh(geo,materials.wall),p=cellPos(x,z);m.position.set(p.x,WALL/2,p.z);m.castShadow=true;m.receiveShadow=true;wallGroup.add(m);
+ }
  colors.forEach((color,i)=>{const [x,z]=chosen[i],p=cellPos(x,z);let mesh=addBox(doorGroup,2.65,2.8,.28,new THREE.MeshStandardMaterial({color:keyColors[color],roughness:.5,metalness:.15}),p.x,1.4,p.z);doors.push({x,z,color,mesh,unlocked:false,room:true})});
  // Exit gate is separate; its key is hidden in a drawer inside the blue room.
  const ex=N-2,ez=N-2,ep=cellPos(ex,ez);let exitMesh=addBox(doorGroup,2.7,2.9,.3,new THREE.MeshStandardMaterial({color:0x20d98b,emissive:0x064d2b}),ep.x,1.45,ep.z);
  doors.push({x:ex,z:ez,color:'keluar',mesh:exitMesh,unlocked:false,exit:true});
  // Drawer positions throughout corridors; one drawer for each colored key outside rooms.
- let openCells=[];for(let z=2;z<N-2;z++)for(let x=2;x<N-2;x++)if(grid[z][x]===0&&!(x===1&&z===1)&&!(x===ex&&z===ez))openCells.push([x,z]);
+ let openCells=[];for(let z=2;z<N-2;z++)for(let x=2;x<N-2;x++)if(grid[z][x]===0&&!(x===1&&z===1)&&!(x===ex&&z===ez)&&!chosen.some(([rx,rz])=>Math.abs(x-rx)<=2&&Math.abs(z-rz)<=2))openCells.push([x,z]);
  openCells.sort(()=>rand()-.5);
  const used=new Set(),drawerData=[];
  for(const color of colors){let pos=openCells.find(([x,z])=>Math.abs(x-1)+Math.abs(z-1)<13&&!chosen.some(p=>p[0]===x&&p[1]===z)&&!used.has(keyAt(x,z)));if(!pos)pos=openCells.find(([x,z])=>!chosen.some(p=>p[0]===x&&p[1]===z)&&!used.has(keyAt(x,z)));if(pos){used.add(keyAt(...pos));drawerData.push({x:pos[0],z:pos[1],item:{type:'key',color}})}}
  // Guaranteed exit key in a drawer just beyond the blue room entrance (the room cell itself).
- const blueRoom=chosen[1];
- chosen.forEach((room,i)=>{if(i!==1)drawerData.push({x:room[0],z:room[1],item:null,inside:true})});
- drawerData.push({x:blueRoom[0],z:blueRoom[1],item:{type:'key',color:'keluar'},inside:true});
+ const exitKeyRoomIndex=Math.floor(rand()*chosen.length);
+ chosen.forEach((room,i)=>{drawerData.push({x:room[0]+1,z:room[1]+1,item:i===exitKeyRoomIndex?{type:'key',color:'keluar'}:null,inside:true})});
  for(const [x,z] of openCells){if(drawerData.length>=22)break;if(used.has(keyAt(x,z))||chosen.some(p=>p[0]===x&&p[1]===z))continue;if(rand()<.72){drawerData.push({x,z,item:null});used.add(keyAt(x,z))}}
  drawerData.forEach((d,i)=>{const p=cellPos(d.x,d.z),cab=new THREE.Group();addBox(cab,.9,.65,.65,materials.drawer,p.x,.38,p.z);addBox(cab,.88,.08,.66,materials.drawerTop,p.x,.74,p.z);let front=addBox(cab,.72,.35,.07,materials.drawerTop,p.x,.43,p.z-.35);let knob=addBox(cab,.08,.08,.08,new THREE.MeshStandardMaterial({color:0xc6a46a,metalness:.6}),p.x,.43,p.z-.4);propGroup.add(cab);drawers.push({...d,group:cab,front,knob,opened:false,checked:false,frontHome:front.position.clone()})});
  // Spawn marker blue and exit beacon.
@@ -150,9 +161,9 @@ function interact(){
  if(!nearest)return;
  if(nearest.kind==='drawer'){
   const d=nearest.data;
-  if(!d.opened){d.opened=true;d.front.position.z-=.42;openedDrawer=d;
+  if(!d.opened){d.opened=true;d.front.position.z-=.55;openedDrawer=d;
    let found=[];
-   if(d.item?.type==='key'&&!keysOwned.has(d.item.color)){keysOwned.add(d.item.color);found.push('Kunci '+keyLabels[d.item.color]);updateKeys()}
+   if(d.item?.type==='key'&&!d.collected){keysOwned.add(d.item.color);d.collected=true;found.push('Kunci '+keyLabels[d.item.color]);updateKeys()}
    else if(!d.checked&&rand()<.5){battery=100;found.push('Baterai senter +100%');updateBattery()}
    else if(!d.checked){found.push('Laci kosong')}
    d.checked=true;showMessage(found.length?'Ditemukan: '+found.join(' • '):'Laci kosong');
@@ -164,7 +175,7 @@ function interact(){
   else showMessage(d.exit?'Cari kunci keluar di dalam ruangan biru.':'Kamu membutuhkan kunci '+keyLabels[d.color]+'.');
  }
 }
-document.getElementById('interactBtn').onclick=interact;
+document.getElementById('interactBtn').onclick=(e)=>{e.preventDefault();e.stopPropagation();interact()};
 document.getElementById('flashBtn').onclick=()=>{if(flashOn){flashOn=false;flashlight.visible=false}else if(battery>0){flashOn=true;flashlight.visible=true}else{showMessage('Baterai habis. Cari baterai di dalam laci!')}updateBattery()};
 document.getElementById('nightBtn').onclick=()=>{nightOn=!nightOn;nightLight.intensity=nightOn?1.05:0;document.getElementById('nightBtn').textContent=nightOn?'🌙 MALAM: ON':'🌙 MALAM: OFF';document.getElementById('nightBtn').classList.toggle('active',nightOn)};
 document.getElementById('mapBtn').onclick=()=>{let p=document.getElementById('mapPanel');p.style.display=p.style.display==='block'?'none':'block';drawMap()};
@@ -199,7 +210,7 @@ function animate(now){requestAnimationFrame(animate);let dt=Math.min((now-last)/
   nightLight.position.set(camera.position.x,camera.position.y,camera.position.z);
   if(flashOn&&battery>0){batteryTick+=dt;if(batteryTick>=1){battery=Math.max(0,battery-.7);batteryTick=0;updateBattery();if(battery<=0){flashOn=false;flashlight.visible=false;showMessage('Baterai habis! Senter mati. Cari baterai di laci.')}}}
   // Find the closest drawer or locked door to interact with.
-  nearest=null;let best=2.25;
+  nearest=null;let best=3.25;
   for(const d of drawers){let dist=drawerDistance(d);if(dist<best){best=dist;nearest={kind:'drawer',data:d}}}
   for(const d of doors){if(d.unlocked)continue;let p=cellPos(d.x,d.z),dist=Math.hypot(camera.position.x-p.x,camera.position.z-p.z);if(dist<best){best=dist;nearest={kind:'door',data:d}}}
   let ib=document.getElementById('interactBtn');ib.style.display=nearest?'block':'none';if(nearest){ib.textContent=nearest.kind==='drawer'?(nearest.data.opened?'TUTUP LACI':'BUKA LACI'):'BUKA PINTU';}
