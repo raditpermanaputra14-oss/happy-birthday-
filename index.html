@@ -23,7 +23,7 @@
   #stick{width:112px;height:112px;border:1px solid #9db4d866;background:#09111d88;border-radius:50%;position:relative;pointer-events:auto;touch-action:none}
   #knob{position:absolute;width:46px;height:46px;border-radius:50%;background:#b8d7f055;border:1px solid #c8e5ff99;left:32px;top:32px}
   #lookhint{font-size:10px;color:#d2e2f5aa;text-align:right;margin:0 4px 8px}
-  #mapPanel{display:none;position:absolute;right:12px;top:58px;width:min(52vw,420px);max-height:76vh;aspect-ratio:1;background:#07101bee;border:1px solid #9ab4d477;border-radius:12px;padding:7px;pointer-events:none}
+  #mapPanel{display:none;position:absolute;right:12px;top:58px;width:min(62vw,520px);max-height:82vh;aspect-ratio:1;background:#07101bee;border:1px solid #9ab4d477;border-radius:12px;padding:7px;pointer-events:none}
   #map{width:100%;height:100%;display:block}
   #message{position:absolute;left:50%;top:64%;transform:translate(-50%,-50%);text-align:center;background:#06101bd9;border:1px solid #8fb5dc66;border-radius:14px;padding:14px 18px;max-width:85%;font-size:13px;display:none}
   #start{position:fixed;inset:0;z-index:5;background:radial-gradient(ellipse at center,#17263b 0%,#070b12 65%,#020306 100%);display:flex;align-items:center;justify-content:center;padding:22px}
@@ -31,6 +31,13 @@
   .intro h1{font-size:clamp(24px,5vw,38px);margin:0 0 8px;letter-spacing:.08em}
   .intro p{color:#b7c8dc;font-size:13px;line-height:1.6}
   .intro button{font-size:14px;padding:13px 24px;margin-top:8px;background:#1d4568}
+  #welcome{display:none;position:fixed;inset:0;z-index:6;background:radial-gradient(ellipse at center,#17263bf2 0%,#070b12f5 68%,#020306fa 100%);align-items:center;justify-content:center;padding:18px;opacity:1;transition:opacity 1.15s ease}
+  #welcome.fading{opacity:0;pointer-events:none}
+  #welcome .intro{width:min(650px,100%);padding:clamp(18px,4vw,30px)}
+  #welcome h1{font-size:clamp(19px,4vw,29px);line-height:1.25}
+  #welcome p{font-size:clamp(12px,2.1vw,15px);line-height:1.65;color:#d1deed}
+  #learnBtn{margin-top:12px;min-width:150px;background:#1d4568}
+  body.intro-active #hud{display:none}
   #finish{display:none;position:fixed;inset:0;z-index:7;background:#020711dd;align-items:center;justify-content:center;padding:22px}
   #finish .intro{max-width:430px}
   #rotate{display:none;position:fixed;inset:0;z-index:8;background:#05080e;color:white;align-items:center;justify-content:center;text-align:center;padding:30px}
@@ -52,7 +59,7 @@
     </div>
   </div>
   <div id="crosshair"></div>
-  <div id="mapPanel"><canvas id="map" width="420" height="420"></canvas></div>
+  <div id="mapPanel"><canvas id="map" width="610" height="610"></canvas></div>
   <div id="controls">
     <div id="stick"><div id="knob"></div></div>
     <div style="display:flex;flex-direction:column;align-items:flex-end;gap:7px"><button id="interactBtn" style="display:none">BUKA LACI</button><p id="lookhint">Geser sisi kanan layar untuk melihat</p></div>
@@ -67,6 +74,7 @@
     <button id="playBtn">MULAI MENJELAJAH</button>
   </div>
 </div>
+<div id="welcome"><div class="intro"><h1>SELAMAT DATANG DI GAME LABIRIN.</h1><p>Tujuanmu hanya satu, keluar<br>Masuklah ke pintu keluar agar bisa menyelesaikan gamenya dengan menggunakan kunci pintu keluar. Kunci pintu keluar hanya ada didalam ruangan yang cukup besar dan terkunci oleh kunci berwarna, kunci berwarna bisa kamu temukan diluar ruangan. Selamat bermain</p><h2 style="letter-spacing:.25em;margin:18px 0 4px">AEC</h2><button id="learnBtn">PELAJARI</button></div></div>
 <div id="finish"><div class="intro"><h1>MAP SELESAI</h1><p id="finishText">Satu permainan telah selesai.</p><button id="againBtn">MULAI GAME BARU</button></div></div>
 <div id="rotate"><div><div style="font-size:42px">📱 ↻</div><h2>Putar HP ke mode landscape</h2><p>Game dirancang untuk layar 16:9 mendatar.</p></div></div>
 <script type="module">
@@ -81,6 +89,7 @@ const nightLight=new THREE.PointLight(0xa9caff,0,10);scene.add(nightLight);
 const glow=new THREE.PointLight(0x3bff9a,2.5,12);scene.add(glow);
 const world=new THREE.Group();scene.add(world);
 const N=61,CELL=3.1,WALL=3.5;let grid=[],mapNo=1,yaw=0,pitch=0,started=false,won=false,flashOn=true,nightOn=false,battery=100,batteryStock=0,keysOwned=new Set(),doors=[],drawers=[],nearest=null,openedDrawer=null;
+let explored=new Set(),welcomeActive=false,welcomeTransition=false,welcomePaused=false,welcomeRemaining=5,welcomeLast=0;
 const keyColors={kuning:0xffd43b,biru:0x3a9dff,merah:0xff4b4b,hijau:0x39e58b};
 const keyLabels={kuning:'Kuning',biru:'Biru',merah:'Merah',hijau:'Hijau',keluar:'Keluar'};
 const materials={
@@ -115,7 +124,7 @@ function makeMaze(){
 function addBox(group,w,h,d,mat,x,y,z){let m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;group.add(m);return m}
 function rebuild(){
  while(world.children.length)world.remove(world.children[0]);
- doors=[];drawers=[];keysOwned.clear();battery=100;batteryStock=0;won=false;openedDrawer=null;nearest=null;
+ doors=[];drawers=[];keysOwned.clear();battery=100;batteryStock=0;won=false;openedDrawer=null;nearest=null;explored=new Set();
  makeMaze();wallGroup=new THREE.Group();propGroup=new THREE.Group();doorGroup=new THREE.Group();world.add(wallGroup,propGroup,doorGroup);
  floorMesh=new THREE.Mesh(new THREE.PlaneGeometry(N*CELL,N*CELL),materials.floor);floorMesh.rotation.x=-Math.PI/2;floorMesh.position.y=0;world.add(floorMesh);
  ceilingMesh=new THREE.Mesh(new THREE.PlaneGeometry(N*CELL,N*CELL),new THREE.MeshStandardMaterial({color:0x080d15,roughness:1,side:THREE.DoubleSide}));ceilingMesh.rotation.x=Math.PI/2;ceilingMesh.position.y=WALL;world.add(ceilingMesh);
@@ -236,13 +245,28 @@ document.getElementById('reloadBtn').onclick=()=>{if(batteryStock>0&&battery<100
 document.getElementById('nightBtn').onclick=()=>{nightOn=!nightOn;nightLight.intensity=nightOn?1.8:0;document.getElementById('nightBtn').textContent=nightOn?'🌙 MALAM: ON':'🌙 MALAM: OFF';document.getElementById('nightBtn').classList.toggle('active',nightOn)};
 document.getElementById('mapBtn').onclick=()=>{let p=document.getElementById('mapPanel');p.style.display=p.style.display==='block'?'none':'block';drawMap()};
 document.getElementById('fullBtn').onclick=()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.();else document.exitFullscreen?.()};
-function startRandomGame(){mapNo=1+Math.floor(Math.random()*100);rebuild();started=true;won=false;document.getElementById('finish').style.display='none';document.getElementById('start').style.display='none';showMessage('MAP '+mapNo+' / 100 dipilih otomatis!')}
+function startRandomGame(){mapNo=1+Math.floor(Math.random()*100);rebuild();started=true;won=false;document.getElementById('finish').style.display='none';document.getElementById('start').style.display='none';
+ welcomeActive=true;welcomeTransition=false;welcomePaused=false;welcomeRemaining=5;welcomeLast=performance.now();document.body.classList.add('intro-active');const w=document.getElementById('welcome');w.style.display='flex';w.classList.remove('fading');document.getElementById('learnBtn').textContent='PELAJARI';drawMap();}
 document.getElementById('playBtn').onclick=startRandomGame;document.getElementById('againBtn').onclick=startRandomGame;
-function drawMap(){let c=document.getElementById('map'),ctx=c.getContext('2d'),s=c.width/N;ctx.fillStyle='#07101a';ctx.fillRect(0,0,c.width,c.height);
- for(let y=0;y<N;y++)for(let x=0;x<N;x++){ctx.fillStyle=grid[y]?.[x]?'#657487':'#172b3d';ctx.fillRect(x*s,y*s,s+.25,s+.25)}
- doors.forEach(d=>{ctx.fillStyle=d.unlocked?'#293b4d':(d.exit?'#18d98b':`#${keyColors[d.color].toString(16).padStart(6,'0')}`);ctx.fillRect(d.x*s,d.z*s,s,s)});
- drawers.forEach(d=>{ctx.fillStyle=d.wasOpened?'#28e66b':(d.item?.type==='key'?'#e7d18a':'#8c9cae');ctx.fillRect((d.x+.28)*s,(d.z+.28)*s,s*.42,s*.42)});
- let px=Math.round(camera.position.x/CELL+(N-1)/2),pz=Math.round(camera.position.z/CELL+(N-1)/2);ctx.fillStyle='#278cff';ctx.beginPath();ctx.arc((1.5)*s,(1.5)*s,s*.35,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc((px+.5)*s,(pz+.5)*s,s*.34,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#fff';ctx.beginPath();ctx.moveTo((px+.5)*s,(pz+.5)*s);ctx.lineTo((px+.5)*s-Math.sin(yaw)*s*1.8,(pz+.5)*s-Math.cos(yaw)*s*1.8);ctx.stroke();
+document.getElementById('learnBtn').onclick=()=>{if(!welcomeActive)return;welcomePaused=!welcomePaused;document.getElementById('learnBtn').textContent=welcomePaused?'LANJUTKAN':'PELAJARI';welcomeLast=performance.now()};
+function revealMap(){
+ const px=Math.round(camera.position.x/CELL+(N-1)/2),pz=Math.round(camera.position.z/CELL+(N-1)/2),radius=3;
+ for(let z=Math.max(0,pz-radius);z<=Math.min(N-1,pz+radius);z++)for(let x=Math.max(0,px-radius);x<=Math.min(N-1,px+radius);x++){
+  const dx=x-px,dz=z-pz;if(dx*dx+dz*dz>radius*radius)continue;
+  // Grid line-of-sight: walls stop discovery, so nearby rooms behind walls stay hidden.
+  let x0=px,z0=pz,x1=x,y1=z,ax=Math.abs(x1-x0),sx=x0<x1?1:-1,az=-Math.abs(y1-z0),sz=z0<y1?1:-1,err=ax+az,blocked=false;
+  while(!(x0===x1&&z0===y1)){let e2=2*err;if(e2>=az){err+=az;x0+=sx}if(e2<=ax){err+=ax;z0+=sz}if(x0===x1&&z0===y1)break;if(grid[z0]?.[x0]===1||doors.some(d=>d.x===x0&&d.z===z0&&!d.unlocked)){blocked=true;break}}
+  if(!blocked)explored.add(keyAt(x,z));
+ }
+}
+function drawMap(){let c=document.getElementById('map'),ctx=c.getContext('2d'),s=c.width/N;ctx.fillStyle='#03070c';ctx.fillRect(0,0,c.width,c.height);
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++){if(!explored.has(keyAt(x,y)))continue;ctx.fillStyle=grid[y]?.[x]?'#657487':'#1b354a';ctx.fillRect(x*s,y*s,s+.25,s+.25)}
+ doors.forEach(d=>{if(!d.exit&&!explored.has(keyAt(d.x,d.z)))return;ctx.fillStyle=d.unlocked?'#293b4d':(d.exit?'#18d98b':`#${keyColors[d.color].toString(16).padStart(6,'0')}`);ctx.fillRect(d.x*s,d.z*s,s,s)});
+ drawers.forEach(d=>{if(!explored.has(keyAt(d.x,d.z)))return;ctx.fillStyle=d.wasOpened?'#28e66b':(d.item?.type==='key'?'#e7d18a':'#8c9cae');ctx.fillRect((d.x+.28)*s,(d.z+.28)*s,s*.42,s*.42)});
+ let px=Math.round(camera.position.x/CELL+(N-1)/2),pz=Math.round(camera.position.z/CELL+(N-1)/2);
+ // Exit is the only permanent landmark on an otherwise undiscovered map.
+ let exit=doors.find(d=>d.exit);if(exit){ctx.fillStyle='#18d98b';ctx.fillRect(exit.x*s,exit.z*s,s,s);ctx.fillStyle='#eafff5';ctx.font=`bold ${Math.max(8,s*.8)}px Arial`;ctx.fillText('E',(exit.x+.18)*s,(exit.z+.8)*s)}
+ ctx.fillStyle='#fff';ctx.beginPath();ctx.arc((px+.5)*s,(pz+.5)*s,s*.34,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#fff';ctx.beginPath();ctx.moveTo((px+.5)*s,(pz+.5)*s);ctx.lineTo((px+.5)*s-Math.sin(yaw)*s*1.8,(pz+.5)*s-Math.cos(yaw)*s*1.8);ctx.stroke();
 }
 const keysDown={};addEventListener('keydown',e=>{keysDown[e.key.toLowerCase()]=true;if(e.key.toLowerCase()==='e'||e.key===' ')interact()});addEventListener('keyup',e=>keysDown[e.key.toLowerCase()]=false);
 let joyX=0,joyY=0,stickId=null;const stick=document.getElementById('stick'),knob=document.getElementById('knob');
@@ -256,7 +280,10 @@ renderer.domElement.addEventListener('click',()=>{if(started&&innerWidth>900&&do
 document.addEventListener('mousemove',e=>{if(document.pointerLockElement===renderer.domElement){yaw-=e.movementX*.0025;pitch=Math.max(-1.15,Math.min(1.15,pitch-e.movementY*.0025))}});
 let last=performance.now(),mapTick=0,batteryTick=0;
 function animate(now){requestAnimationFrame(animate);let dt=Math.min((now-last)/1000,.05);last=now;
- if(started&&!won){
+ if(welcomeActive){
+  if(!welcomePaused){welcomeRemaining-=dt;if(welcomeRemaining<=0){welcomeActive=false;welcomeTransition=true;const w=document.getElementById('welcome');w.classList.add('fading');setTimeout(()=>{w.style.display='none';document.body.classList.remove('intro-active');welcomeTransition=false;},1150);}}
+ }
+ if(started&&!won&&!welcomeActive&&!welcomeTransition){
   // Joystick up is negative Y; convert it to forward movement. Camera faces -Z at yaw zero.
   const forward=(keysDown.w||keysDown.arrowup?1:0)-(keysDown.s||keysDown.arrowdown?1:0)-joyY;
   const side=(keysDown.d||keysDown.arrowright?1:0)-(keysDown.a||keysDown.arrowleft?1:0)+joyX;
@@ -272,7 +299,7 @@ function animate(now){requestAnimationFrame(animate);let dt=Math.min((now-last)/
   for(const d of doors){if(d.unlocked)continue;let p=cellPos(d.x,d.z),dist=Math.hypot(camera.position.x-p.x,camera.position.z-p.z);if(dist<best){best=dist;nearest={kind:'door',data:d}}}
   let ib=document.getElementById('interactBtn');ib.style.display=nearest?'block':'none';if(nearest){ib.textContent=nearest.kind==='drawer'?(nearest.data.opened?'TUTUP LACI':'BUKA LACI'):'BUKA PINTU';}
   let exit=doors.find(d=>d.exit);let ep=cellPos(exit.x,exit.z);if(exit.unlocked&&Math.hypot(camera.position.x-ep.x,camera.position.z-ep.z)<2.2){won=true;document.getElementById('finishText').textContent='🏆 MAP '+mapNo+' / 100 selesai. Game ini hanya memakai satu map. Tekan tombol untuk memilih map acak baru.';document.getElementById('finish').style.display='flex';}
-  mapTick+=dt;if(mapTick>.3){drawMap();mapTick=0}
+  revealMap();mapTick+=dt;if(mapTick>.22){drawMap();mapTick=0}
  }
  renderer.render(scene,camera);
 }
