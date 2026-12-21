@@ -12,7 +12,7 @@
   canvas.webgl{display:block;width:100%;height:100%}
   #hud{position:fixed;inset:0;pointer-events:none}
   .topbar{position:absolute;top:max(10px,env(safe-area-inset-top));left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
-  .pill{background:#09111dcc;border:1px solid #40516b88;border-radius:12px;padding:7px 11px;font-size:12px;letter-spacing:.04em;box-shadow:0 4px 18px #0008}
+  .pill{max-width:58vw;line-height:1.45;background:#09111dcc;border:1px solid #40516b88;border-radius:12px;padding:7px 11px;font-size:12px;letter-spacing:.04em;box-shadow:0 4px 18px #0008}
   .actions{display:flex;gap:8px;pointer-events:auto}
   button{color:#edf5ff;background:#111d2c;border:1px solid #61748f;border-radius:12px;padding:10px 13px;font-weight:700;font-size:12px;box-shadow:0 4px 16px #0008}
   button:active,button.active{background:#244b70;border-color:#9bcaff}
@@ -57,7 +57,7 @@
 <div id="game"></div><div id="blink"></div><div id="jumpscare"><div>👹</div><strong>TERTANGKAP!</strong></div>
 <div id="hud">
   <div class="topbar">
-    <div class="pill">LABIRIN GELAP <span id="steps">• MAP 1/100</span><br>⚪ <span id="whiteStatus">SENTER PUTIH: 100%</span>　🔋 <span id="lampStock">0</span>　🗝 <span id="keys">—</span></div>
+    <div class="pill">LABIRIN GELAP <span id="steps">• MAP 1/100</span><br>⚪ <span id="whiteStatus">SENTER PUTIH: 100%</span>　🟡 <span id="yellowStatus">0%</span>　🔋 Lampu <span id="lampStock">0/5</span>　🔋 Kuning <span id="yellowStock">0</span>　🗝 <span id="keys">—</span></div>
     <div class="actions">
       <button id="flashBtn">⚪ SENTER PUTIH: ON</button>
       <button id="yellowBtn">🟡 SENTER KUNING: OFF</button>
@@ -89,13 +89,13 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 const host=document.getElementById('game');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x02040a);scene.fog=new THREE.FogExp2(0x02040a,.031);
 const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.08,180);camera.position.set(0,1.65,0);
-const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.domElement.className='webgl';host.appendChild(renderer.domElement);
+const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.15));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=false;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.domElement.className='webgl';host.appendChild(renderer.domElement);
 const ambient=new THREE.AmbientLight(0x253247,.10);scene.add(ambient);
-const flashlight=new THREE.SpotLight(0xffffff,105,27,Math.PI/5,.48,1.35);flashlight.castShadow=true;flashlight.shadow.mapSize.set(512,512);scene.add(flashlight);scene.add(flashlight.target);
-const yellowFlashlight=new THREE.SpotLight(0xffd52a,125,24,Math.PI/4,.52,1.25);yellowFlashlight.visible=false;scene.add(yellowFlashlight);scene.add(yellowFlashlight.target);
+const flashlight=new THREE.SpotLight(0xffffff,82,25,Math.PI/5,.48,1.35);scene.add(flashlight);scene.add(flashlight.target);
+const yellowFlashlight=new THREE.SpotLight(0xffd52a,105,23,Math.PI/4,.52,1.25);yellowFlashlight.visible=false;scene.add(yellowFlashlight);scene.add(yellowFlashlight.target);
 const glow=new THREE.PointLight(0x3bff9a,2.5,12);scene.add(glow);
 const world=new THREE.Group();scene.add(world);
-const N=61,CELL=3.1,WALL=3.5;let grid=[],mapNo=1,yaw=0,pitch=0,started=false,won=false,flashOn=true,yellowOn=false,whiteCharge=100,whiteReload=0,lampBatteryStock=0,keysOwned=new Set(),doors=[],drawers=[],nearest=null,openedDrawer=null,wallLamps=[],monsters=[],lootChest=null;
+const N=61,CELL=3.1,WALL=3.5;let grid=[],mapNo=1,yaw=0,pitch=0,started=false,won=false,flashOn=true,yellowOn=false,whiteCharge=100,whiteReload=0,yellowCharge=0,yellowBatteryStock=0,lampBatteryStock=0,keysOwned=new Set(),doors=[],drawers=[],nearest=null,openedDrawer=null,wallLamps=[],monsters=[],lootChest=null;
 let explored=new Set(),welcomeActive=false,welcomeTransition=false,welcomePaused=false,welcomePending=false,welcomeDelay=0,welcomeRemaining=5,welcomeLast=0,monsterTick=0;
 const keyColors={kuning:0xffd43b,biru:0x3a9dff,merah:0xff4b4b,hijau:0x39e58b};
 const keyLabels={kuning:'Kuning',biru:'Biru',merah:'Merah',hijau:'Hijau',keluar:'Keluar'};
@@ -128,15 +128,15 @@ function makeMaze(){
  }
 }
 
-function addBox(group,w,h,d,mat,x,y,z){let m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;group.add(m);return m}
+function addBox(group,w,h,d,mat,x,y,z){let m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=false;m.receiveShadow=false;group.add(m);return m}
 function rebuild(){
  while(world.children.length)world.remove(world.children[0]);
- doors=[];drawers=[];keysOwned.clear();whiteCharge=100;whiteReload=0;lampBatteryStock=0;won=false;openedDrawer=null;nearest=null;explored=new Set();wallLamps=[];monsters=[];lootChest=null;flashOn=true;yellowOn=false;flashlight.visible=true;yellowFlashlight.visible=false;
+ doors=[];drawers=[];keysOwned.clear();whiteCharge=100;whiteReload=0;yellowCharge=0;yellowBatteryStock=0;lampBatteryStock=0;won=false;openedDrawer=null;nearest=null;explored=new Set();wallLamps=[];monsters=[];lootChest=null;flashOn=true;yellowOn=false;flashlight.visible=true;yellowFlashlight.visible=false;
  makeMaze();wallGroup=new THREE.Group();propGroup=new THREE.Group();doorGroup=new THREE.Group();world.add(wallGroup,propGroup,doorGroup);
  floorMesh=new THREE.Mesh(new THREE.PlaneGeometry(N*CELL,N*CELL),materials.floor);floorMesh.rotation.x=-Math.PI/2;floorMesh.position.y=0;world.add(floorMesh);
  ceilingMesh=new THREE.Mesh(new THREE.PlaneGeometry(N*CELL,N*CELL),new THREE.MeshStandardMaterial({color:0x080d15,roughness:1,side:THREE.DoubleSide}));ceilingMesh.rotation.x=Math.PI/2;ceilingMesh.position.y=WALL;world.add(ceilingMesh);
  const geo=new THREE.BoxGeometry(CELL,WALL,CELL);
- for(let z=0;z<N;z++)for(let x=0;x<N;x++)if(grid[z][x]){let m=new THREE.Mesh(geo,materials.wall);let p=cellPos(x,z);m.position.set(p.x,WALL/2,p.z);m.castShadow=true;m.receiveShadow=true;wallGroup.add(m)}
+ for(let z=0;z<N;z++)for(let x=0;x<N;x++)if(grid[z][x]){let m=new THREE.Mesh(geo,materials.wall);let p=cellPos(x,z);m.position.set(p.x,WALL/2,p.z);m.castShadow=false;m.receiveShadow=false;wallGroup.add(m)}
  // Four large side rooms with a single entrance each; all entrances connect to the main maze.
  const colors=['kuning','biru','merah','hijau','kuning','biru','merah','hijau'];
  let roomCenters=[];
@@ -189,7 +189,7 @@ function rebuild(){
  }
  // Rebuild all wall meshes after creating the rooms and their connected entrances.
  wallGroup.clear();
- for(let z=0;z<N;z++)for(let x=0;x<N;x++)if(grid[z][x]){let m=new THREE.Mesh(geo,materials.wall),p=cellPos(x,z);m.position.set(p.x,WALL/2,p.z);m.castShadow=true;m.receiveShadow=true;wallGroup.add(m)}
+ for(let z=0;z<N;z++)for(let x=0;x<N;x++)if(grid[z][x]){let m=new THREE.Mesh(geo,materials.wall),p=cellPos(x,z);m.position.set(p.x,WALL/2,p.z);m.castShadow=false;m.receiveShadow=false;wallGroup.add(m)}
  rooms.forEach(r=>{const p=cellPos(r.entryX,r.entryZ);let mesh=addBox(doorGroup,2.65,2.8,.28,new THREE.MeshStandardMaterial({color:keyColors[r.color],roughness:.5,metalness:.15}),p.x,1.4,p.z);doors.push({x:r.entryX,z:r.entryZ,color:r.color,mesh,unlocked:false,room:true,roomData:r})});
  // Exit gate is at the far end of the maze.
  const ex=N-2,ez=N-2,ep=cellPos(ex,ez);let exitMesh=addBox(doorGroup,2.7,2.9,.3,new THREE.MeshStandardMaterial({color:0x20d98b,emissive:0x064d2b}),ep.x,1.45,ep.z);
@@ -219,20 +219,20 @@ function rebuild(){
  drawerData.forEach((d,i)=>{const p=cellPos(d.x,d.z),cab=new THREE.Group();addBox(cab,.9,.65,.65,materials.drawer,p.x,.38,p.z);addBox(cab,.88,.08,.66,materials.drawerTop,p.x,.74,p.z);let front=addBox(cab,.72,.35,.07,materials.drawerTop,p.x,.43,p.z-.35);let knob=addBox(cab,.08,.08,.08,new THREE.MeshStandardMaterial({color:0xc6a46a,metalness:.6}),p.x,.43,p.z-.4);propGroup.add(cab);drawers.push({...d,group:cab,front,knob,opened:false,checked:false,frontHome:front.position.clone()})});
  // Many wall lamps are scattered through the corridors; each needs one lamp battery.
  const lampCandidates=openCells.filter(([x,z])=>Math.abs(x-1)+Math.abs(z-1)>7 && !used.has(keyAt(x,z)));
- for(let i=0;i<Math.min(22,lampCandidates.length);i++){
+ for(let i=0;i<Math.min(16,lampCandidates.length);i++){
   const [x,z]=lampCandidates[Math.floor(i*lampCandidates.length/Math.min(22,lampCandidates.length))];
   const p=cellPos(x,z),g=new THREE.Group();
-  const bulb=new THREE.Mesh(new THREE.SphereGeometry(.16,10,8),new THREE.MeshStandardMaterial({color:0x4b5968,emissive:0x000000}));
+  const bulb=new THREE.Mesh(new THREE.SphereGeometry(.21,8,6),new THREE.MeshStandardMaterial({color:0xffe6b5,emissive:0xffa52b,emissiveIntensity:.75}));
   bulb.position.set(p.x,2.72,p.z);g.add(bulb);
-  const fixture=addBox(g,.42,.16,.25,new THREE.MeshStandardMaterial({color:0x303b48,metalness:.45}),p.x,2.95,p.z);
+  const fixture=addBox(g,.5,.19,.3,new THREE.MeshStandardMaterial({color:0x536174,emissive:0x172536,metalness:.35}),p.x,2.95,p.z);
   propGroup.add(g);
-  const light=new THREE.PointLight(0xffdca0,0,14,1.7);light.position.set(p.x,2.55,p.z);world.add(light);
+  const light=new THREE.PointLight(0xffdca0,0,12,1.8);light.position.set(p.x,2.55,p.z);world.add(light);
   wallLamps.push({x,z,bulb,light,powered:false});
  }
  // Guardian monsters are placed in distant corridors, away from the protected spawn zone.
  const monsterCandidates=openCells.filter(([x,z])=>Math.abs(x-1)+Math.abs(z-1)>11 && !doors.some(d=>d.x===x&&d.z===z));
- for(let i=0;i<Math.min(12,monsterCandidates.length);i++){
-  const [x,z]=monsterCandidates[Math.floor(i*monsterCandidates.length/Math.min(12,monsterCandidates.length))];
+ for(let i=0;i<Math.min(7,monsterCandidates.length);i++){
+  const [x,z]=monsterCandidates[Math.floor(i*monsterCandidates.length/Math.min(7,monsterCandidates.length))];
   const p=cellPos(x,z),g=new THREE.Group();
   const dark=new THREE.MeshStandardMaterial({color:0x090b12,roughness:.95}),eye=new THREE.MeshStandardMaterial({color:0xff2525,emissive:0x9c0000,emissiveIntensity:1.7});
   const body=new THREE.Mesh(new THREE.CapsuleGeometry(.38,.82,4,8),dark);body.position.y=1.05;g.add(body);
@@ -256,7 +256,9 @@ function solidAt(wx,wz){let gx=Math.round(wx/CELL+(N-1)/2),gz=Math.round(wz/CELL
 function canMove(x,z){let r=.35;return !solidAt(x-r,z-r)&&!solidAt(x+r,z-r)&&!solidAt(x-r,z+r)&&!solidAt(x+r,z+r)}
 function updateBattery(){
  document.getElementById('whiteStatus').textContent=whiteReload>0?'SENTER PUTIH: RELOAD '+whiteReload.toFixed(1)+'s':'SENTER PUTIH: '+Math.ceil(whiteCharge)+'%';
- document.getElementById('lampStock').textContent=lampBatteryStock;
+ document.getElementById('lampStock').textContent=lampBatteryStock+'/5';
+  document.getElementById('yellowStatus').textContent='SENTER KUNING: '+Math.ceil(yellowCharge)+'%';
+  document.getElementById('yellowStock').textContent=yellowBatteryStock;
  document.getElementById('flashBtn').textContent=flashOn?'⚪ SENTER PUTIH: ON':'⚪ SENTER PUTIH: OFF';
  document.getElementById('yellowBtn').textContent=yellowOn?'🟡 SENTER KUNING: ON':'🟡 SENTER KUNING: OFF';
 }
@@ -280,11 +282,11 @@ function interact(){
   else showMessage(d.exit?'Cari kunci keluar di laci salah satu ruangan.':'Kamu membutuhkan kunci '+keyLabels[d.color]+'.');
  }else if(nearest.kind==='chest'){
   const now=performance.now();
-  if(now-lootChest.lastLoot>1200){lampBatteryStock+=5;lootChest.lastLoot=now;updateBattery();showMessage('Looting berhasil: +5 baterai lampu. Stok: '+lampBatteryStock)}
+  if(now-lootChest.lastLoot>1200){const gained=Math.min(5-lampBatteryStock,5);lampBatteryStock+=gained;lootChest.lastLoot=now;updateBattery();showMessage(gained?'Looting berhasil: +'+gained+' baterai lampu. Stok: '+lampBatteryStock+'/5':'Baterai lampu sudah penuh (5/5).')}
   else showMessage('Peti sedang diperiksa, coba sebentar lagi.');
  }else if(nearest.kind==='lamp'){
   const l=nearest.data;
-  if(!l.powered&&lampBatteryStock>0){lampBatteryStock--;l.powered=true;l.light.intensity=9.5;l.bulb.material.color.setHex(0xffe3a6);l.bulb.material.emissive.setHex(0xffb84d);l.bulb.material.emissiveIntensity=1.8;updateBattery();showMessage('Lampu dinding menyala. Monster tidak akan mendekat ke area terang.')}
+  if(!l.powered&&lampBatteryStock>0){lampBatteryStock--;l.powered=true;l.light.intensity=9.5;l.bulb.material.color.setHex(0xffe3a6);l.bulb.material.emissive.setHex(0xffb84d);l.bulb.material.emissiveIntensity=2.5;updateBattery();showMessage('Lampu dinding menyala. Monster tidak akan mendekat ke area terang.')}
   else if(l.powered)showMessage('Lampu ini sudah menyala.')
   else showMessage('Butuh 1 baterai lampu untuk menyalakannya.');
  }
@@ -295,7 +297,8 @@ document.getElementById('flashBtn').onclick=()=>{
  flashOn=!flashOn;flashlight.visible=flashOn&&whiteCharge>0;updateBattery();
 };
 document.getElementById('yellowBtn').onclick=()=>{
- yellowOn=!yellowOn;yellowFlashlight.visible=yellowOn;updateBattery();
+ if(!yellowOn&&yellowCharge<=0){if(yellowBatteryStock<=0){showMessage('Baterai senter kuning habis. Cari baterai di laci.');return;}yellowBatteryStock--;yellowCharge=100;}
+ yellowOn=!yellowOn;yellowFlashlight.visible=yellowOn&&yellowCharge>0;updateBattery();
 };
 document.getElementById('mapBtn').onclick=()=>{let p=document.getElementById('mapPanel');p.style.display=p.style.display==='block'?'none':'block';drawMap()};
 document.getElementById('fullBtn').onclick=()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.();else document.exitFullscreen?.()};
@@ -307,7 +310,7 @@ function startRandomGame(){
  welcomeActive=false;welcomePending=true;welcomeDelay=1.35;welcomeTransition=false;welcomePaused=false;welcomeRemaining=5;welcomeLast=performance.now();
  document.body.classList.add('intro-active');
  const w=document.getElementById('welcome');w.style.display='none';w.classList.remove('fading');
- document.getElementById('mapPanel').style.display='block';
+ document.getElementById('mapPanel').style.display='none';
  document.getElementById('learnBtn').textContent='PELAJARI';
  const blink=document.getElementById('blink');blink.classList.remove('play');void blink.offsetWidth;blink.classList.add('play');
  revealMap();drawMap();
@@ -327,7 +330,7 @@ function revealMap(){
 function drawMap(){let c=document.getElementById('map'),ctx=c.getContext('2d'),s=c.width/N;ctx.fillStyle='#03070c';ctx.fillRect(0,0,c.width,c.height);
  for(let y=0;y<N;y++)for(let x=0;x<N;x++){if(!explored.has(keyAt(x,y)))continue;ctx.fillStyle=grid[y]?.[x]?'#657487':'#1b354a';ctx.fillRect(x*s,y*s,s+.25,s+.25)}
  doors.forEach(d=>{if(!d.exit&&!explored.has(keyAt(d.x,d.z)))return;ctx.fillStyle=d.unlocked?'#293b4d':(d.exit?'#18d98b':`#${keyColors[d.color].toString(16).padStart(6,'0')}`);ctx.fillRect(d.x*s,d.z*s,s,s)});
- drawers.forEach(d=>{if(!explored.has(keyAt(d.x,d.z)))return;ctx.fillStyle=d.wasOpened?'#28e66b':(d.item?.type==='key'?'#e7d18a':'#8c9cae');ctx.fillRect((d.x+.28)*s,(d.z+.28)*s,s*.42,s*.42)});
+ drawers.forEach(d=>{if(!explored.has(keyAt(d.x,d.z)))return;ctx.fillStyle=d.wasOpened?'#28e66b':(d.item?.type==='key'?'#e7d18a':d.item?.type==='yellowBattery'?'#ffd52a':d.item?.type==='lampBattery'?'#55d9ff':'#8c9cae');ctx.fillRect((d.x+.28)*s,(d.z+.28)*s,s*.42,s*.42)});
  let px=Math.round(camera.position.x/CELL+(N-1)/2),pz=Math.round(camera.position.z/CELL+(N-1)/2);
  // Exit is the only permanent landmark on an otherwise undiscovered map.
  let exit=doors.find(d=>d.exit);if(exit){ctx.fillStyle='#18d98b';ctx.fillRect(exit.x*s,exit.z*s,s,s);ctx.fillStyle='#eafff5';ctx.font=`bold ${Math.max(8,s*.8)}px Arial`;ctx.fillText('E',(exit.x+.18)*s,(exit.z+.8)*s)}
@@ -375,7 +378,7 @@ function updateMonsters(dt,now){
    m.nextZ=m.returnHome?m.homeZ:(step?step[1]:m.homeZ);
    m.repathAt=now+350;
   }
-  if(yellowOn&&!safe){
+  if(yellowOn&&yellowCharge>0&&!safe){
    const dir=new THREE.Vector3(0,0,-1).applyEuler(camera.rotation).normalize();
    const to=new THREE.Vector3(m.group.position.x-camera.position.x,0,m.group.position.z-camera.position.z);
    const dist=to.length();
@@ -410,7 +413,7 @@ let last=performance.now(),mapTick=0,batteryTick=0;
 function animate(now){requestAnimationFrame(animate);let dt=Math.min((now-last)/1000,.05);last=now;
  if(welcomePending){welcomeDelay-=dt;if(welcomeDelay<=0){welcomePending=false;welcomeActive=true;welcomeRemaining=5;welcomeLast=now;const w=document.getElementById('welcome');w.style.display='flex';w.classList.remove('fading');}}
  if(welcomeActive){
-  if(!welcomePaused){welcomeRemaining-=dt;if(welcomeRemaining<=0){welcomeActive=false;welcomeTransition=true;const w=document.getElementById('welcome');w.classList.add('fading');setTimeout(()=>{w.style.display='none';document.body.classList.remove('intro-active');welcomeTransition=false;},1150);}}
+  if(!welcomePaused){welcomeRemaining-=dt;if(welcomeRemaining<=0){welcomeActive=false;welcomeTransition=true;const w=document.getElementById('welcome');w.classList.add('fading');setTimeout(()=>{w.style.display='none';document.body.classList.remove('intro-active');welcomeTransition=false;document.getElementById('mapPanel').style.display='none';},1150);}}
  }
  if(started&&!won&&!welcomeActive&&!welcomePending&&!welcomeTransition){
   // Joystick up is negative Y; convert it to forward movement. Camera faces -Z at yaw zero.
@@ -424,8 +427,9 @@ function animate(now){requestAnimationFrame(animate);let dt=Math.min((now-last)/
   let dir=new THREE.Vector3(0,0,-1).applyEuler(camera.rotation);
   flashlight.target.position.copy(camera.position).add(dir.clone().multiplyScalar(9));
   yellowFlashlight.target.position.copy(camera.position).add(dir.clone().multiplyScalar(9));
-  if(flashOn&&whiteCharge>0&&whiteReload<=0){whiteCharge=Math.max(0,whiteCharge-18*dt);if(whiteCharge<=0){flashOn=false;flashlight.visible=false;whiteReload=5;showMessage('Senter putih sedang mengisi ulang selama 5 detik.');}}
-  if(whiteReload>0){whiteReload=Math.max(0,whiteReload-dt);if(whiteReload<=0){whiteCharge=100;flashOn=true;flashlight.visible=true;showMessage('Senter putih siap digunakan kembali!')}}
+  if(flashOn&&whiteCharge>0&&whiteReload<=0){whiteCharge=Math.max(0,whiteCharge-5.5*dt);if(whiteCharge<=0){flashOn=false;flashlight.visible=false;whiteReload=2.5;showMessage('Senter putih sedang mengisi ulang selama 2,5 detik.');}}
+  if(yellowOn&&yellowCharge>0){yellowCharge=Math.max(0,yellowCharge-9*dt);if(yellowCharge<=0){yellowOn=false;yellowFlashlight.visible=false;showMessage('Baterai senter kuning habis. Cari baterai di laci.')}}
+   if(whiteReload>0){whiteReload=Math.max(0,whiteReload-dt);if(whiteReload<=0){whiteCharge=100;flashOn=true;flashlight.visible=true;showMessage('Senter putih siap digunakan kembali!')}}
   updateBattery();
   // Find the closest usable object.
   nearest=null;let best=3.25;
