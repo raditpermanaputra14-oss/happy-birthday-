@@ -186,6 +186,21 @@ function rebuild(){
    if(target){let cur=target;while(cur){grid[cur[1]][cur[0]]=0;cur=prev.get(keyAt(cur[0],cur[1]));}}
   }
  }
+ // Guarantee a continuous corridor from spawn (1,1) to exit (N-2,N-2).
+ // Route around room interiors so locked room doors are never required to reach the exit.
+ const routeBfs=(avoidRooms)=>{
+  const start=[1,1],goal=[N-2,N-2],q=[start],prev=new Map([[keyAt(...start),null]]);let found=false;
+  for(let qi=0;qi<q.length&&!found;qi++){const [x,z]=q[qi];if(x===goal[0]&&z===goal[1]){found=true;break;}
+   for(const [nx,nz] of [[x+1,z],[x-1,z],[x,z+1],[x,z-1]]){
+    if(nx<1||nz<1||nx>N-2||nz>N-2||(avoidRooms&&roomZone(nx,nz)))continue;
+    const k=keyAt(nx,nz);if(prev.has(k))continue;prev.set(k,[x,z]);q.push([nx,nz]);
+   }
+  }
+  if(!found)return false;let cur=goal;while(cur){grid[cur[1]][cur[0]]=0;cur=prev.get(keyAt(cur[0],cur[1]));}return true;
+ };
+ if(!routeBfs(true))routeBfs(false);
+ // Keep the spawn and exit cells open even if a room layout touched their vicinity.
+ grid[1][1]=0;grid[N-2][N-2]=0;
  // Rebuild all wall meshes after creating the rooms and their connected entrances.
  wallGroup.clear();
  const wallCount=grid.reduce((sum,row)=>sum+row.reduce((n,v)=>n+(v?1:0),0),0);
