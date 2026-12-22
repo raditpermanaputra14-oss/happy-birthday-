@@ -69,7 +69,7 @@
   <div id="mapPanel"><canvas id="map" width="760" height="760"></canvas></div>
   <div id="controls">
     <div id="stick"><div id="knob"></div></div>
-    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:7px"><button id="interactBtn" style="display:none">BUKA LACI</button><p id="lookhint">Geser sisi kanan layar untuk melihat</p></div>
+    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:7px"><div id="interactionActions" style="display:flex;flex-direction:column;gap:6px;align-items:flex-end"></div><button id="interactBtn" style="display:none">INTERAKSI</button><p id="lookhint">Geser sisi kanan layar untuk melihat</p></div>
   </div>
   <div id="message"></div>
 </div>
@@ -226,13 +226,13 @@ function rebuild(){
  const used=new Set(),drawerData=[];
  for(const color of ['kuning','biru','merah','hijau']){let pos=openCells.find(([x,z])=>!used.has(keyAt(x,z)));if(pos){used.add(keyAt(...pos));drawerData.push({x:pos[0],z:pos[1],item:{type:'key',color}})}}
  // Distribute ordinary drawers widely along corridors.
- for(const [x,z] of openCells){if(drawerData.length>=64)break;if(used.has(keyAt(x,z)))continue;if(rand()<.48){const roll=rand();const item=roll<.22?{type:'yellowBattery'}:roll<.48?{type:'lampBattery'}:null;drawerData.push({x,z,item});used.add(keyAt(x,z))}}
+ for(const [x,z] of openCells){if(drawerData.length>=64)break;if(used.has(keyAt(x,z)))continue;if(rand()<.48){drawerData.push({x,z,item:{type:'yellowBattery'}});used.add(keyAt(x,z))}}
  // One drawer in every room; exactly one of these contains the exit key.
  const exitRoomIndex=Math.floor(rand()*rooms.length);
  rooms.forEach((r,i)=>{
   const choices=[[r.cx,r.cz],[r.cx-1,r.cz],[r.cx+1,r.cz],[r.cx,r.cz-1],[r.cx,r.cz+1]];
   const [x,z]=choices.find(([a,b])=>grid[b]?.[a]===0 && !(a===r.entryX&&b===r.entryZ))||[r.cx,r.cz];
-  drawerData.push({x,z,item:i===exitRoomIndex?{type:'key',color:'keluar'}:null,insideRoom:true});
+  drawerData.push({x,z,item:i===exitRoomIndex?{type:'key',color:'keluar'}:{type:'yellowBattery'},insideRoom:true});
  });
  drawerData.forEach((d,i)=>{const p=cellPos(d.x,d.z),cab=new THREE.Group();addBox(cab,.9,.65,.65,materials.drawer,p.x,.38,p.z);addBox(cab,.88,.08,.66,materials.drawerTop,p.x,.74,p.z);let front=addBox(cab,.72,.35,.07,materials.drawerTop,p.x,.43,p.z-.35);let knob=addBox(cab,.08,.08,.08,new THREE.MeshStandardMaterial({color:0xc6a46a,metalness:.6}),p.x,.43,p.z-.4);propGroup.add(cab);drawers.push({...d,group:cab,front,knob,opened:false,checked:false,frontHome:front.position.clone()})});
  // Put wall lamps along straight corridor runs, including long corridors.
@@ -296,8 +296,8 @@ function interact(){
   if(!d.opened){d.opened=true;d.wasOpened=true;d.front.position.z-=.55;openedDrawer=d;
    let found=[];
    if(d.item?.type==='key'&&!d.collected){keysOwned.add(d.item.color);d.collected=true;found.push('Kunci '+keyLabels[d.item.color]);updateKeys()}
-   else if(d.item?.type==='yellowBattery'&&!d.collected){if(yellowBatteryStock<1){yellowBatteryStock=1;d.collected=true;found.push('Baterai senter kuning +1');updateBattery()}else found.push('Baterai senter kuning penuh (1/1)')}
-   else if(d.item?.type==='lampBattery'&&!d.collected){if(lampBatteryStock<5){lampBatteryStock++;d.collected=true;found.push('Baterai lampu +1');updateBattery()}else found.push('Baterai lampu penuh (5/5)')}
+   else if(d.item?.type==='yellowBattery'&&!d.collected){yellowBatteryStock++;d.collected=true;found.push('Baterai senter kuning +1');updateBattery()}
+   else if(d.item?.type==='lampBattery'&&!d.collected){d.collected=true;found.push('Laci kosong');}
    else if(!d.checked){found.push('Laci kosong')}
    d.checked=true;showMessage(found.length?'Ditemukan: '+found.join(' • '):'Laci kosong');
    document.getElementById('interactBtn').textContent='TUTUP LACI';
@@ -308,7 +308,7 @@ function interact(){
   else showMessage(d.exit?'Cari kunci keluar di laci salah satu ruangan.':'Kamu membutuhkan kunci '+keyLabels[d.color]+'.');
  }else if(nearest.kind==='chest'){
   const now=performance.now();
-  if(now-lootChest.lastLoot>1200){const gained=Math.min(5-lampBatteryStock,5);lampBatteryStock+=gained;const yellowGained=yellowBatteryStock<1?1:0;yellowBatteryStock+=yellowGained;lootChest.lastLoot=now;updateBattery();showMessage('Looting berhasil: +'+gained+' baterai lampu'+(yellowGained?' dan +1 baterai senter kuning.':'')+' Stok lampu: '+lampBatteryStock+'/5 • Baterai kuning: '+yellowBatteryStock+'/1')}
+  if(now-lootChest.lastLoot>1200){if(yellowBatteryStock>0){showMessage('Looting hanya bisa dilakukan saat stok baterai senter kuning 0.');return;}yellowBatteryStock++;lootChest.lastLoot=now;updateBattery();showMessage('Looting berhasil: +1 stok baterai senter kuning.')}
   else showMessage('Peti sedang diperiksa, coba sebentar lagi.');
  }else if(nearest.kind==='lamp'){
   const l=nearest.data;
@@ -450,18 +450,22 @@ function animate(now){requestAnimationFrame(animate);let dt=Math.min((now-last)/
   flashlight.target.position.copy(camera.position).add(dir.clone().multiplyScalar(9));
   yellowFlashlight.target.position.copy(camera.position).add(dir.clone().multiplyScalar(9));
   if(flashOn&&whiteCharge>0&&whiteReload<=0){whiteCharge=Math.max(0,whiteCharge-1*dt);if(whiteCharge<=0){flashOn=false;flashlight.visible=false;whiteReload=2.5;showMessage('Senter putih sedang mengisi ulang selama 2,5 detik.');}}
-  if(yellowOn&&yellowCharge>0){yellowCharge=Math.max(0,yellowCharge-9*dt);if(yellowCharge<=0){yellowOn=false;yellowFlashlight.visible=false;showMessage('Baterai senter kuning habis. Cari baterai di laci.')}}
+  if(yellowOn&&yellowCharge>0){yellowCharge=Math.max(0,yellowCharge-2*dt);if(yellowCharge<=0){yellowOn=false;yellowFlashlight.visible=false;showMessage('Baterai senter kuning habis. Cari baterai di laci.')}}
    if(whiteReload>0){whiteReload=Math.max(0,whiteReload-dt);if(whiteReload<=0){whiteCharge=100;flashOn=true;flashlight.visible=true;showMessage('Senter putih siap digunakan kembali!')}}
   updateBattery();
-  // Find the closest usable object.
-  nearest=null;let best=3.25;
-  for(const d of drawers){let dist=drawerDistance(d);if(dist<best){best=dist;nearest={kind:'drawer',data:d}}}
-  for(const d of doors){if(d.unlocked)continue;let p=cellPos(d.x,d.z),dist=Math.hypot(camera.position.x-p.x,camera.position.z-p.z);if(dist<best){best=dist;nearest={kind:'door',data:d}}}
-  if(lootChest){let p=cellPos(lootChest.x,lootChest.z),dist=Math.hypot(camera.position.x-p.x,camera.position.z-p.z);if(dist<best){best=dist;nearest={kind:'chest',data:lootChest}}}
-  for(const l of wallLamps){if(l.powered)continue;let p=cellPos(l.x,l.z),dist=Math.hypot(camera.position.x-p.x,camera.position.z-p.z);if(dist<best){best=dist;nearest={kind:'lamp',data:l}}}
+  // Kumpulkan semua objek yang dapat digunakan dalam jangkauan; tampilkan tombol terpisah.
+  const nearby=[];let best=3.25;
+  for(const d of drawers){const dist=drawerDistance(d);if(dist<3.25)nearby.push({kind:'drawer',data:d,dist});if(dist<best){best=dist;nearest={kind:'drawer',data:d}}}
+  for(const d of doors){if(d.unlocked)continue;const p=cellPos(d.x,d.z),dist=Math.hypot(camera.position.x-p.x,camera.position.z-p.z);if(dist<3.25)nearby.push({kind:'door',data:d,dist});if(dist<best){best=dist;nearest={kind:'door',data:d}}}
+  if(lootChest){const p=cellPos(lootChest.x,lootChest.z),dist=Math.hypot(camera.position.x-p.x,camera.position.z-p.z);if(dist<3.25)nearby.push({kind:'chest',data:lootChest,dist});if(dist<best){best=dist;nearest={kind:'chest',data:lootChest}}}
+  for(const l of wallLamps){if(l.powered)continue;const p=cellPos(l.x,l.z),dist=Math.hypot(camera.position.x-p.x,camera.position.z-p.z);if(dist<3.25)nearby.push({kind:'lamp',data:l,dist});if(dist<best){best=dist;nearest={kind:'lamp',data:l}}}
   updateMonsters(dt,now);
-  const warning=monsters.some(m=>!m.eliminated&&m.group.visible&&!playerInSafeLight()&&Math.hypot(m.group.position.x-camera.position.x,m.group.position.z-camera.position.z)<13);document.getElementById('monsterWarning').style.display=warning?'block':'none';
-  let ib=document.getElementById('interactBtn');ib.style.display=nearest?'block':'none';if(nearest){ib.textContent=nearest.kind==='drawer'?(nearest.data.opened?'TUTUP LACI':'BUKA LACI'):nearest.kind==='door'?'BUKA PINTU':nearest.kind==='chest'?'LOOT PETI (BATERAI)':'NYALAKAN LAMPU (1)';}
+  const warning=monsters.some(m=>!m.eliminated&&m.group.visible&&!m.returnHome&&!playerInSafeLight()&&hasLineToMonster(m));document.getElementById('monsterWarning').style.display=warning?'block':'none';
+  const actions=document.getElementById('interactionActions');
+  const actionSignature=nearby.map(o=>o.kind+':'+o.data.x+':'+o.data.z+':'+(o.data.opened?'o':'c')).sort().join('|');
+  const labels={drawer:o=>o.opened?'TUTUP LACI':'BUKA LACI',door:()=> 'BUKA PINTU',lamp:()=> 'NYALAKAN LAMPU',chest:()=> 'LOOTING'};
+  if(actions.dataset.signature!==actionSignature){actions.replaceChildren();actions.dataset.signature=actionSignature;nearby.sort((a,b)=>a.dist-b.dist).forEach(o=>{const b=document.createElement('button');b.textContent=labels[o.kind](o.data);b.style.pointerEvents='auto';b.onclick=e=>{e.preventDefault();e.stopPropagation();nearest=o;interact()};actions.appendChild(b)})}
+  let ib=document.getElementById('interactBtn');ib.style.display='none';
   let exit=doors.find(d=>d.exit);let ep=cellPos(exit.x,exit.z);if(exit.unlocked&&Math.hypot(camera.position.x-ep.x,camera.position.z-ep.z)<2.2){won=true;document.getElementById('finishText').textContent='🏆 MAP '+mapNo+' / 100 selesai. Tekan tombol untuk memilih map acak baru.';document.getElementById('finish').style.display='flex';}
   revealMap();mapTick+=dt;if(mapTick>.5){drawMap();mapTick=0}
  }
