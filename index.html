@@ -13,12 +13,25 @@
   #hud{position:fixed;inset:0;pointer-events:none}
   .topbar{position:absolute;top:max(10px,env(safe-area-inset-top));left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
   .pill{max-width:58vw;line-height:1.45;background:#09111dcc;border:1px solid #40516b88;border-radius:12px;padding:7px 11px;font-size:12px;letter-spacing:.04em;box-shadow:0 4px 18px #0008}
-  .actions{display:flex;gap:8px;pointer-events:auto}
+  .action-wrap{display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none}
+  .actions{display:flex;gap:7px;pointer-events:auto;align-items:center}
   button{color:#edf5ff;background:#111d2c;border:1px solid #61748f;border-radius:12px;padding:10px 13px;font-weight:700;font-size:12px;box-shadow:0 4px 16px #0008}
   button:active,button.active{background:#244b70;border-color:#9bcaff}
-  .actions .round-control{width:42px;height:42px;min-width:42px;padding:0;border-radius:50%;display:grid;place-items:center;font-size:20px;line-height:1;background:linear-gradient(145deg,#17283b,#07101b);border:1px solid #9bb8d9;box-shadow:0 3px 12px #000a}
-  #teleportBtn{font-size:19px;border-color:#8dcbff}
+  .actions .round-control{width:44px;height:44px;min-width:44px;padding:0;border-radius:50%;display:grid;place-items:center;font-size:21px;line-height:1;background:linear-gradient(145deg,#17283b,#07101b);border:1px solid #9bb8d9;box-shadow:0 3px 12px #000a;position:relative}
+  #flashBtn,#yellowBtn{font-size:0}
+  #flashBtn:before,#yellowBtn:before{content:"";width:19px;height:19px;border-radius:50%;display:block;border:1px solid #ffffffaa;box-shadow:0 1px 5px #0008}
+  #flashBtn:before{background:radial-gradient(circle at 32% 28%,#fff 0%,#f4f6fa 55%,#aeb8c5 100%)}
+  #yellowBtn:before{background:radial-gradient(circle at 32% 28%,#fff2a0 0%,#ffd329 58%,#bd8200 100%)}
+  #teleportBtn{font-size:20px;border-color:#8dcbff}
+  #mapBtn,#inventoryBtn{font-size:21px}
+  #mapBtn{font-size:0}
+  #mapBtn:before{content:"🗺️";font-size:21px}
   .round-control.cooldown{opacity:.55;border-color:#ffb45b}
+  #teleportCountdown{font-size:10px;line-height:1.2;color:#dceaff;background:#07101dcc;border:1px solid #61748f88;border-radius:8px;padding:3px 7px;white-space:nowrap;min-height:18px;text-align:center}
+  #inventoryPanel{display:none;position:absolute;z-index:3;right:12px;top:68px;width:min(240px,58vw);background:#07101fee;border:1px solid #8da9c8;border-radius:12px;padding:11px;box-shadow:0 8px 28px #000b;pointer-events:auto;font-size:12px}
+  #inventoryPanel h3{margin:0 0 8px;font-size:13px}
+  #inventoryPanel .inv-row{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-top:1px solid #ffffff18}
+  #inventoryPanel .inv-row span:last-child{text-align:right;font-weight:700}
   .round-control:focus-visible{outline:2px solid #fff;outline-offset:2px}
   #monsterWarning{display:none;position:fixed;z-index:4;top:18%;left:50%;transform:translateX(-50%);max-width:92%;text-align:center;color:#ff2424;font-weight:1000;font-size:clamp(17px,4vw,30px);letter-spacing:.08em;text-shadow:0 0 5px #260000,0 0 16px #d00000;animation:bloodPulse .7s infinite alternate;pointer-events:none}@keyframes bloodPulse{to{opacity:.7;text-shadow:0 0 22px #f00}}\n  #crosshair{position:absolute;left:50%;top:50%;width:10px;height:10px;transform:translate(-50%,-50%);opacity:.6}
   #crosshair:before,#crosshair:after{content:"";position:absolute;background:#d9eaff;border-radius:2px}
@@ -27,7 +40,7 @@
   #stick{width:112px;height:112px;border:1px solid #9db4d866;background:#09111d88;border-radius:50%;position:relative;pointer-events:auto;touch-action:none}
   #knob{position:absolute;width:46px;height:46px;border-radius:50%;background:#b8d7f055;border:1px solid #c8e5ff99;left:32px;top:32px}
   #lookhint{font-size:10px;color:#d2e2f5aa;text-align:right;margin:0 4px 8px}
-  #mapPanel{display:none;position:absolute;right:12px;top:58px;width:min(76vw,610px);max-height:84vh;aspect-ratio:1;background:#07101bee;border:1px solid #9ab4d477;border-radius:12px;padding:7px;pointer-events:none}
+  #mapPanel{display:none;position:absolute;right:12px;top:68px;width:min(76vw,610px);max-height:84vh;aspect-ratio:1;background:#07101bee;border:1px solid #9ab4d477;border-radius:12px;padding:7px;pointer-events:none}
   #map{width:100%;height:100%;display:block}
   #message{position:absolute;left:50%;top:64%;transform:translate(-50%,-50%);text-align:center;background:#06101bd9;border:1px solid #8fb5dc66;border-radius:14px;padding:14px 18px;max-width:85%;font-size:13px;display:none}
   #start{position:fixed;inset:0;z-index:5;background:radial-gradient(ellipse at center,#17263b 0%,#070b12 65%,#020306 100%);display:flex;align-items:center;justify-content:center;padding:22px}
@@ -54,24 +67,29 @@
   #finish .intro{max-width:430px}
   #rotate{display:none;position:fixed;inset:0;z-index:8;background:#05080e;color:white;align-items:center;justify-content:center;text-align:center;padding:30px}
   @media (orientation:portrait) and (max-width:900px){#rotate{display:flex} #start{display:none}}
-  @media (orientation:landscape) and (max-height:500px){.pill{font-size:10px;padding:5px 8px}button{padding:7px 8px;font-size:10px}#stick{width:92px;height:92px}#knob{width:38px;height:38px;left:26px;top:26px}.actions{gap:4px}.actions .round-control{width:36px;height:36px;min-width:36px;font-size:17px}#mapPanel{width:min(68vw,520px)}}
+  @media (orientation:landscape) and (max-height:500px){.pill{font-size:10px;padding:5px 8px}button{padding:7px 8px;font-size:10px}#stick{width:92px;height:92px}#knob{width:38px;height:38px;left:26px;top:26px}.actions{gap:4px}.actions .round-control{width:38px;height:38px;min-width:38px;font-size:17px}#flashBtn:before,#yellowBtn:before{width:17px;height:17px}#teleportCountdown{font-size:9px;padding:2px 5px}#mapPanel{width:min(68vw,520px)}}
 </style>
 </head>
 <body>
 <div id="game"></div><div id="monsterWarning">WASPADA MONSTER MENDEKAT</div><div id="blink"></div><div id="jumpscare"><div>👹</div><strong>TERTANGKAP!</strong></div>
 <div id="hud">
   <div class="topbar">
-    <div class="pill">LABIRIN GELAP <span id="steps">• MAP 1/100</span><br>⚪ <span id="whiteStatus">SENTER PUTIH: 100%</span>　🟡 <span id="yellowStatus">0%</span>　🔋 Lampu <span id="lampStock">0/5</span>　🔋 Kuning <span id="yellowStock">0</span>　🗝 <span id="keys">—</span></div>
-    <div class="actions">
-      <button id="flashBtn" class="round-control" aria-label="Senter putih" title="Senter putih">⚪</button>
-      <button id="yellowBtn" class="round-control" aria-label="Senter kuning" title="Senter kuning">🟡</button>
-      <button id="teleportBtn" class="round-control" aria-label="Teleport ke spawn" title="Teleport ke spawn (cooldown 5 menit)">🌀</button>
-      <button id="mapBtn">🗺 MAP</button>
-      <button id="fullBtn">⛶</button>
+    <div class="pill">LABIRIN GELAP <span id="steps">• MAP 1/100</span><br>⚪ <span id="whiteStatus">SENTER PUTIH: 100%</span>　🟡 <span id="yellowStatus">0%</span></div>
+    <div class="action-wrap">
+      <div class="actions">
+        <button id="flashBtn" class="round-control" aria-label="Senter putih" title="Senter putih"></button>
+        <button id="yellowBtn" class="round-control" aria-label="Senter kuning" title="Senter kuning"></button>
+        <button id="teleportBtn" class="round-control" aria-label="Teleport ke spawn" title="Teleport ke spawn (cooldown 5 menit)">🌀</button>
+        <button id="inventoryBtn" class="round-control" aria-label="Persediaan" title="Persediaan">🎒</button>
+        <button id="mapBtn" class="round-control" aria-label="Peta" title="Peta"></button>
+        <button id="fullBtn" class="round-control" aria-label="Layar penuh" title="Layar penuh">⛶</button>
+      </div>
+      <div id="teleportCountdown">Teleport siap</div>
     </div>
   </div>
   <div id="crosshair"></div>
   <div id="mapPanel"><canvas id="map" width="760" height="760"></canvas></div>
+  <div id="inventoryPanel"><h3>🎒 PERSEDIAAN</h3><div class="inv-row"><span>🔋 Baterai lampu</span><span id="invLamp">0/5</span></div><div class="inv-row"><span>🟡 Baterai senter kuning</span><span id="invYellow">0</span></div><div class="inv-row"><span>🗝 Kunci</span><span id="invKeys">—</span></div></div>
   <div id="controls">
     <div id="stick"><div id="knob"></div></div>
     <div style="display:flex;flex-direction:column;align-items:flex-end;gap:7px"><div id="interactionActions" style="display:flex;flex-direction:column;gap:6px;align-items:flex-end"></div><button id="interactBtn" style="display:none">INTERAKSI</button><p id="lookhint">Geser sisi kanan layar untuk melihat</p></div>
@@ -285,13 +303,13 @@ function solidAt(wx,wz){let gx=Math.round(wx/CELL+(N-1)/2),gz=Math.round(wz/CELL
 function canMove(x,z){const r=.43;const samples=[[0,0],[r,0],[-r,0],[0,r],[0,-r],[r*.707,r*.707],[r*.707,-r*.707],[-r*.707,r*.707],[-r*.707,-r*.707]];return samples.every(([ox,oz])=>!solidAt(x+ox,z+oz))}
 function updateBattery(){
  document.getElementById('whiteStatus').textContent=whiteReload>0?'SENTER PUTIH: RELOAD '+whiteReload.toFixed(1)+'s':'SENTER PUTIH: '+Math.ceil(whiteCharge)+'%';
- document.getElementById('lampStock').textContent=lampBatteryStock+'/5';
+ document.getElementById('invLamp').textContent=lampBatteryStock+'/5';
   document.getElementById('yellowStatus').textContent='SENTER KUNING: '+Math.ceil(yellowCharge)+'%';
-  document.getElementById('yellowStock').textContent=yellowBatteryStock;
- document.getElementById('flashBtn').textContent=flashOn?'⚪ SENTER PUTIH: ON':'⚪ SENTER PUTIH: OFF';
- document.getElementById('yellowBtn').textContent=yellowOn?'🟡 SENTER KUNING: ON':'🟡 SENTER KUNING: OFF';
+  document.getElementById('invYellow').textContent=yellowBatteryStock;
+  document.getElementById('flashBtn').title=flashOn?'Senter putih: ON':'Senter putih: OFF';
+  document.getElementById('yellowBtn').title=yellowOn?'Senter kuning: ON':'Senter kuning: OFF';
 }
-function updateKeys(){let list=[...keysOwned].map(k=>keyLabels[k]||k);document.getElementById('keys').textContent=list.length?list.join(', '):'—'}
+function updateKeys(){let list=[...keysOwned].map(k=>keyLabels[k]||k);document.getElementById('invKeys').textContent=list.length?list.join(', '):'—'}
 function drawerDistance(d){let p=cellPos(d.x,d.z);return Math.hypot(camera.position.x-p.x,camera.position.z-p.z)}
 function showMessage(t){let el=document.getElementById('message');el.textContent=t;el.style.display='block';clearTimeout(showMessage.timer);showMessage.timer=setTimeout(()=>el.style.display='none',2600)}
 function interact(){
@@ -313,7 +331,7 @@ function interact(){
   else showMessage(d.exit?'Cari kunci keluar di laci salah satu ruangan.':'Kamu membutuhkan kunci '+keyLabels[d.color]+'.');
  }else if(nearest.kind==='chest'){
   const now=performance.now();
-  if(now-lootChest.lastLoot>1200){if(yellowBatteryStock>0){showMessage('Looting hanya bisa dilakukan saat stok baterai senter kuning 0.');return;}yellowBatteryStock++;lampBatteryStock=Math.min(5,lampBatteryStock+1);lootChest.lastLoot=now;updateBattery();showMessage('Looting berhasil: +1 baterai senter kuning dan +1 baterai lampu.')}
+  if(now-lootChest.lastLoot>1200){if(yellowBatteryStock>0){showMessage('Looting hanya bisa dilakukan saat stok baterai senter kuning 0.');return;}yellowBatteryStock++;lampBatteryStock=Math.min(5,lampBatteryStock+5);lootChest.lastLoot=now;updateBattery();showMessage('Looting berhasil: +1 baterai senter kuning dan +5 baterai lampu (maksimal stok 5).')}
   else showMessage('Peti sedang diperiksa, coba sebentar lagi.');
  }else if(nearest.kind==='lamp'){
   const l=nearest.data;
@@ -340,7 +358,8 @@ document.getElementById('teleportBtn').onclick=()=>{
  const sp=cellPos(1,1);camera.position.set(sp.x,1.65,sp.z);teleportCooldownUntil=now+300000;
  showMessage('TELEPORT BERHASIL! Kamu kembali ke titik spawn. Cooldown 5 menit.');
 };
-document.getElementById('mapBtn').onclick=()=>{let p=document.getElementById('mapPanel');p.style.display=p.style.display==='block'?'none':'block';drawMap()};
+document.getElementById('mapBtn').onclick=()=>{let p=document.getElementById('mapPanel');p.style.display=p.style.display==='block'?'none':'block';document.getElementById('inventoryPanel').style.display='none';drawMap()};
+document.getElementById('inventoryBtn').onclick=()=>{let p=document.getElementById('inventoryPanel');p.style.display=p.style.display==='block'?'none':'block';document.getElementById('mapPanel').style.display='none';updateBattery();updateKeys()};
 document.getElementById('fullBtn').onclick=()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.();else document.exitFullscreen?.()};
 function startRandomGame(){
  mapNo=1+Math.floor(Math.random()*100);rebuild();drawMap();started=true;won=false;
@@ -466,7 +485,10 @@ function animate(now){requestAnimationFrame(animate);let dt=Math.min((now-last)/
    if(whiteReload>0){whiteReload=Math.max(0,whiteReload-dt);if(whiteReload<=0){whiteCharge=100;flashOn=true;flashlight.visible=true;showMessage('Senter putih siap digunakan kembali!')}}
   updateBattery();
   const tp=document.getElementById('teleportBtn'),tpLeft=Math.max(0,teleportCooldownUntil-now);
-  tp.classList.toggle('cooldown',tpLeft>0);tp.title=tpLeft>0?'Teleport siap dalam '+Math.ceil(tpLeft/1000)+' detik':'Teleport ke titik spawn (siap digunakan)';
+  tp.classList.toggle('cooldown',tpLeft>0);
+  const countdown=document.getElementById('teleportCountdown');
+  if(tpLeft>0){const total=Math.ceil(tpLeft/1000);countdown.textContent='Teleport: '+Math.floor(total/60)+':'+String(total%60).padStart(2,'0');tp.title='Teleport siap dalam '+total+' detik'}
+  else{countdown.textContent='Teleport siap';tp.title='Teleport ke titik spawn (siap digunakan)'}
   // Kumpulkan semua objek yang dapat digunakan dalam jangkauan; tampilkan tombol terpisah.
   const nearby=[];let best=3.25;
   for(const d of drawers){const dist=drawerDistance(d);if(dist<3.25)nearby.push({kind:'drawer',data:d,dist});if(dist<best){best=dist;nearest={kind:'drawer',data:d}}}
