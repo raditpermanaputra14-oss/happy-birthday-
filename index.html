@@ -112,7 +112,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 const host=document.getElementById('game');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x02040a);scene.fog=new THREE.FogExp2(0x02040a,.031);
 const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.08,180);camera.position.set(0,1.65,0);
-const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=false;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.domElement.className='webgl';host.appendChild(renderer.domElement);
+const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,0.85));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=false;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.domElement.className='webgl';host.appendChild(renderer.domElement);
 const ambient=new THREE.AmbientLight(0x253247,.10);scene.add(ambient);
 const flashlight=new THREE.SpotLight(0xffffff,82,25,Math.PI/5,.48,1.35);scene.add(flashlight);scene.add(flashlight.target);
 const yellowFlashlight=new THREE.SpotLight(0xffd52a,105,23,Math.PI/4,.52,1.25);yellowFlashlight.visible=false;scene.add(yellowFlashlight);scene.add(yellowFlashlight.target);
@@ -462,7 +462,7 @@ renderer.domElement.addEventListener('pointermove',e=>{if(e.pointerId!==lookId)r
 function releaseLook(){lookId=null}renderer.domElement.addEventListener('pointerup',releaseLook);renderer.domElement.addEventListener('pointercancel',releaseLook);
 renderer.domElement.addEventListener('click',()=>{if(started&&innerWidth>900&&document.pointerLockElement!==renderer.domElement)renderer.domElement.requestPointerLock?.()});
 document.addEventListener('mousemove',e=>{if(document.pointerLockElement===renderer.domElement){yaw-=e.movementX*.0025;pitch=Math.max(-1.15,Math.min(1.15,pitch-e.movementY*.0025))}});
-let last=performance.now(),mapTick=0,batteryTick=0;
+let last=performance.now(),mapTick=0,batteryTick=0,interactionTick=0,revealTick=0;
 function animate(now){requestAnimationFrame(animate);let dt=Math.min((now-last)/1000,.05);last=now;
  if(welcomePending){welcomeDelay-=dt;if(welcomeDelay<=0){welcomePending=false;welcomeActive=true;welcomeRemaining=5;welcomeLast=now;const w=document.getElementById('welcome');w.style.display='flex';w.classList.remove('fading');}}
  if(welcomeActive){
@@ -483,7 +483,9 @@ function animate(now){requestAnimationFrame(animate);let dt=Math.min((now-last)/
   if(flashOn&&whiteCharge>0&&whiteReload<=0){whiteCharge=Math.max(0,whiteCharge-1*dt);if(whiteCharge<=0){flashOn=false;flashlight.visible=false;whiteReload=2.5;showMessage('Senter putih sedang mengisi ulang selama 2,5 detik.');}}
   if(yellowOn&&yellowCharge>0){yellowCharge=Math.max(0,yellowCharge-2*dt);if(yellowCharge<=0){yellowOn=false;yellowFlashlight.visible=false;showMessage('Baterai senter kuning habis. Cari baterai di laci.')}}
    if(whiteReload>0){whiteReload=Math.max(0,whiteReload-dt);if(whiteReload<=0){whiteCharge=100;flashOn=true;flashlight.visible=true;showMessage('Senter putih siap digunakan kembali!')}}
-  updateBattery();
+  batteryTick+=dt;if(batteryTick>=.12){updateBattery();batteryTick=0}
+  interactionTick+=dt;
+  if(interactionTick>=.10){interactionTick=0;
   const tp=document.getElementById('teleportBtn'),tpLeft=Math.max(0,teleportCooldownUntil-now);
   tp.classList.toggle('cooldown',tpLeft>0);
   const countdown=document.getElementById('teleportCountdown');
@@ -502,11 +504,14 @@ function animate(now){requestAnimationFrame(animate);let dt=Math.min((now-last)/
   const labels={drawer:o=>o.opened?'TUTUP LACI':'BUKA LACI',door:()=> 'BUKA PINTU',lamp:()=> 'NYALAKAN LAMPU',chest:()=> 'LOOTING'};
   if(actions.dataset.signature!==actionSignature){actions.replaceChildren();actions.dataset.signature=actionSignature;nearby.sort((a,b)=>a.dist-b.dist).forEach(o=>{const b=document.createElement('button');b.textContent=labels[o.kind](o.data);b.style.pointerEvents='auto';b.onclick=e=>{e.preventDefault();e.stopPropagation();nearest=o;interact()};actions.appendChild(b)})}
   let ib=document.getElementById('interactBtn');ib.style.display='none';
+  }
   let exit=doors.find(d=>d.exit);let ep=cellPos(exit.x,exit.z);if(exit.unlocked&&Math.hypot(camera.position.x-ep.x,camera.position.z-ep.z)<2.2){won=true;document.getElementById('finishText').textContent='🏆 MAP '+mapNo+' / 100 selesai. Tekan tombol untuk memilih map acak baru.';document.getElementById('finish').style.display='flex';}
-  revealMap();mapTick+=dt;if(mapTick>.5){drawMap();mapTick=0}
+  revealTick+=dt;if(revealTick>=.22){revealMap();revealTick=0}
+  mapTick+=dt;if(mapTick>.85){drawMap();mapTick=0}
  }
- renderer.render(scene,camera);
+ if(started||document.getElementById('start').style.display==='none')renderer.render(scene,camera);
 }
+
 rebuild();requestAnimationFrame(animate);
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 </script>
