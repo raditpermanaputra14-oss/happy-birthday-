@@ -112,7 +112,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 const host=document.getElementById('game');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x02040a);scene.fog=new THREE.FogExp2(0x02040a,.031);
 const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.08,180);camera.position.set(0,1.65,0);
-const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,0.85));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=false;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.domElement.className='webgl';host.appendChild(renderer.domElement);
+const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=false;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.domElement.className='webgl';host.appendChild(renderer.domElement);
 const ambient=new THREE.AmbientLight(0x253247,.10);scene.add(ambient);
 const flashlight=new THREE.SpotLight(0xffffff,82,25,Math.PI/5,.48,1.35);scene.add(flashlight);scene.add(flashlight.target);
 const yellowFlashlight=new THREE.SpotLight(0xffd52a,105,23,Math.PI/4,.52,1.25);yellowFlashlight.visible=false;scene.add(yellowFlashlight);scene.add(yellowFlashlight.target);
@@ -377,12 +377,13 @@ function startRandomGame(){
 document.getElementById('playBtn').onclick=startRandomGame;document.getElementById('againBtn').onclick=startRandomGame;
 document.getElementById('learnBtn').onclick=()=>{if(!welcomeActive)return;welcomePaused=!welcomePaused;document.getElementById('learnBtn').textContent=welcomePaused?'LANJUTKAN':'PELAJARI';welcomeLast=performance.now()};
 function revealMap(){
+ const closedDoorCells=new Set(doors.filter(d=>!d.unlocked).map(d=>keyAt(d.x,d.z)));
  const px=Math.round(camera.position.x/CELL+(N-1)/2),pz=Math.round(camera.position.z/CELL+(N-1)/2),radius=3;
  for(let z=Math.max(0,pz-radius);z<=Math.min(N-1,pz+radius);z++)for(let x=Math.max(0,px-radius);x<=Math.min(N-1,px+radius);x++){
   const dx=x-px,dz=z-pz;if(dx*dx+dz*dz>radius*radius)continue;
   // Grid line-of-sight: walls stop discovery, so nearby rooms behind walls stay hidden.
   let x0=px,z0=pz,x1=x,y1=z,ax=Math.abs(x1-x0),sx=x0<x1?1:-1,az=-Math.abs(y1-z0),sz=z0<y1?1:-1,err=ax+az,blocked=false;
-  while(!(x0===x1&&z0===y1)){let e2=2*err;if(e2>=az){err+=az;x0+=sx}if(e2<=ax){err+=ax;z0+=sz}if(x0===x1&&z0===y1)break;if(grid[z0]?.[x0]===1||doors.some(d=>d.x===x0&&d.z===z0&&!d.unlocked)){blocked=true;break}}
+  while(!(x0===x1&&z0===y1)){let e2=2*err;if(e2>=az){err+=az;x0+=sx}if(e2<=ax){err+=ax;z0+=sz}if(x0===x1&&z0===y1)break;if(grid[z0]?.[x0]===1||closedDoorCells.has(keyAt(x0,z0))){blocked=true;break}}
   if(!blocked)explored.add(keyAt(x,z));
  }
 }
@@ -401,10 +402,11 @@ function drawMap(){let c=document.getElementById('map'),ctx=c.getContext('2d'),s
 }
 function cellFromWorld(x,z){return [Math.max(0,Math.min(N-1,Math.round(x/CELL+(N-1)/2))),Math.max(0,Math.min(N-1,Math.round(z/CELL+(N-1)/2)))];}
 function findPath(sx,sz,tx,tz){
+ const closedDoorCells=new Set(doors.filter(d=>!d.unlocked).map(d=>keyAt(d.x,d.z)));
  const start=keyAt(sx,sz),goal=keyAt(tx,tz),q=[[sx,sz]],prev=new Map([[start,null]]);
  for(let i=0;i<q.length;i++){const [x,z]=q[i];if(x===tx&&z===tz)break;
   for(const [nx,nz] of [[x+1,z],[x-1,z],[x,z+1],[x,z-1]]){
-   if(nx<0||nz<0||nx>=N||nz>=N||grid[nz][nx]===1||doors.some(d=>d.x===nx&&d.z===nz&&!d.unlocked))continue;
+   if(nx<0||nz<0||nx>=N||nz>=N||grid[nz][nx]===1||closedDoorCells.has(keyAt(nx,nz)))continue;
    const k=keyAt(nx,nz);if(prev.has(k))continue;prev.set(k,[x,z]);q.push([nx,nz]);
   }
  }
@@ -423,6 +425,7 @@ function hasLineToMonster(m){
 }
 function updateMonsters(dt,now){
  const safe=playerInSafeLight(),target=cellFromWorld(camera.position.x,camera.position.z);
+ const dirX=-Math.sin(yaw)*Math.cos(pitch),dirZ=-Math.cos(yaw)*Math.cos(pitch);
  for(const m of monsters){
   if(m.eliminated){if(now<m.hiddenUntil)continue;const home=cellPos(m.homeX,m.homeZ);m.group.position.set(home.x,0,home.z);m.nextX=m.homeX;m.nextZ=m.homeZ;m.repathAt=0;m.hiddenUntil=0;m.exposure=0;m.eliminated=false;m.group.visible=true;}
   m.group.visible=true;
@@ -434,12 +437,11 @@ function updateMonsters(dt,now){
    const step=m.returnHome?null:route?.next;
    m.nextX=m.returnHome?m.homeX:(step?step[0]:m.homeX);
    m.nextZ=m.returnHome?m.homeZ:(step?step[1]:m.homeZ);
-   m.repathAt=now+350;
+   m.repathAt=now+950;
   }
-  const dir=new THREE.Vector3(0,0,-1).applyEuler(camera.rotation).normalize();
-  const to=new THREE.Vector3(m.group.position.x-camera.position.x,0,m.group.position.z-camera.position.z);
-  const distToMonster=to.length();
-  const illuminated=yellowOn&&yellowCharge>0&&distToMonster<14&&distToMonster>0&&dir.dot(to.clone().normalize())>.94&&hasLineToMonster(m);
+  const dxm=m.group.position.x-camera.position.x,dzm=m.group.position.z-camera.position.z;
+  const distToMonster=Math.hypot(dxm,dzm);
+  const illuminated=yellowOn&&yellowCharge>0&&distToMonster<14&&distToMonster>0&&(dirX*dxm+dirZ*dzm)/distToMonster>.94&&hasLineToMonster(m);
   if(illuminated){m.exposure+=dt;if(m.exposure>=3){m.eliminated=true;m.exposure=0;m.group.visible=false;m.hiddenUntil=now+120000;showMessage('Monster berhasil dieliminasi! Kembali dalam 2 menit.');continue;}else{m.nextX=m.x;m.nextZ=m.z;continue;}}
   else m.exposure=0;
   const dest=cellPos(m.nextX,m.nextZ),dx=dest.x-m.group.position.x,dz=dest.z-m.group.position.z,dist=Math.hypot(dx,dz);
@@ -462,7 +464,7 @@ renderer.domElement.addEventListener('pointermove',e=>{if(e.pointerId!==lookId)r
 function releaseLook(){lookId=null}renderer.domElement.addEventListener('pointerup',releaseLook);renderer.domElement.addEventListener('pointercancel',releaseLook);
 renderer.domElement.addEventListener('click',()=>{if(started&&innerWidth>900&&document.pointerLockElement!==renderer.domElement)renderer.domElement.requestPointerLock?.()});
 document.addEventListener('mousemove',e=>{if(document.pointerLockElement===renderer.domElement){yaw-=e.movementX*.0025;pitch=Math.max(-1.15,Math.min(1.15,pitch-e.movementY*.0025))}});
-let last=performance.now(),mapTick=0,batteryTick=0,interactionTick=0,revealTick=0;
+let last=performance.now(),mapTick=0,batteryTick=0,lastRevealCell="",revealTick=0;
 function animate(now){requestAnimationFrame(animate);let dt=Math.min((now-last)/1000,.05);last=now;
  if(welcomePending){welcomeDelay-=dt;if(welcomeDelay<=0){welcomePending=false;welcomeActive=true;welcomeRemaining=5;welcomeLast=now;const w=document.getElementById('welcome');w.style.display='flex';w.classList.remove('fading');}}
  if(welcomeActive){
@@ -483,9 +485,7 @@ function animate(now){requestAnimationFrame(animate);let dt=Math.min((now-last)/
   if(flashOn&&whiteCharge>0&&whiteReload<=0){whiteCharge=Math.max(0,whiteCharge-1*dt);if(whiteCharge<=0){flashOn=false;flashlight.visible=false;whiteReload=2.5;showMessage('Senter putih sedang mengisi ulang selama 2,5 detik.');}}
   if(yellowOn&&yellowCharge>0){yellowCharge=Math.max(0,yellowCharge-2*dt);if(yellowCharge<=0){yellowOn=false;yellowFlashlight.visible=false;showMessage('Baterai senter kuning habis. Cari baterai di laci.')}}
    if(whiteReload>0){whiteReload=Math.max(0,whiteReload-dt);if(whiteReload<=0){whiteCharge=100;flashOn=true;flashlight.visible=true;showMessage('Senter putih siap digunakan kembali!')}}
-  batteryTick+=dt;if(batteryTick>=.12){updateBattery();batteryTick=0}
-  interactionTick+=dt;
-  if(interactionTick>=.10){interactionTick=0;
+  updateBattery();
   const tp=document.getElementById('teleportBtn'),tpLeft=Math.max(0,teleportCooldownUntil-now);
   tp.classList.toggle('cooldown',tpLeft>0);
   const countdown=document.getElementById('teleportCountdown');
@@ -504,14 +504,12 @@ function animate(now){requestAnimationFrame(animate);let dt=Math.min((now-last)/
   const labels={drawer:o=>o.opened?'TUTUP LACI':'BUKA LACI',door:()=> 'BUKA PINTU',lamp:()=> 'NYALAKAN LAMPU',chest:()=> 'LOOTING'};
   if(actions.dataset.signature!==actionSignature){actions.replaceChildren();actions.dataset.signature=actionSignature;nearby.sort((a,b)=>a.dist-b.dist).forEach(o=>{const b=document.createElement('button');b.textContent=labels[o.kind](o.data);b.style.pointerEvents='auto';b.onclick=e=>{e.preventDefault();e.stopPropagation();nearest=o;interact()};actions.appendChild(b)})}
   let ib=document.getElementById('interactBtn');ib.style.display='none';
-  }
   let exit=doors.find(d=>d.exit);let ep=cellPos(exit.x,exit.z);if(exit.unlocked&&Math.hypot(camera.position.x-ep.x,camera.position.z-ep.z)<2.2){won=true;document.getElementById('finishText').textContent='🏆 MAP '+mapNo+' / 100 selesai. Tekan tombol untuk memilih map acak baru.';document.getElementById('finish').style.display='flex';}
-  revealTick+=dt;if(revealTick>=.22){revealMap();revealTick=0}
-  mapTick+=dt;if(mapTick>.85){drawMap();mapTick=0}
+  revealTick+=dt;const playerCell=keyAt(...cellFromWorld(camera.position.x,camera.position.z));if(playerCell!==lastRevealCell||revealTick>.22){revealMap();lastRevealCell=playerCell;revealTick=0;}
+  if(document.getElementById("mapPanel").style.display==="block"){mapTick+=dt;if(mapTick>.8){drawMap();mapTick=0}}
  }
- if(started||document.getElementById('start').style.display==='none')renderer.render(scene,camera);
+ renderer.render(scene,camera);
 }
-
 rebuild();requestAnimationFrame(animate);
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 </script>
