@@ -58,6 +58,15 @@
   #finish{display:none;position:fixed;inset:0;z-index:7;background:#020711dd;align-items:center;justify-content:center;padding:22px}
   #finish .intro{max-width:430px}
   #rotate{display:none;position:fixed;inset:0;z-index:8;background:#05080e;color:white;align-items:center;justify-content:center;text-align:center;padding:30px}
+
+  #onlinePanel{display:none;position:fixed;inset:0;z-index:12;background:#030812f5;align-items:center;justify-content:center;padding:18px}
+  #onlinePanel .intro{width:min(440px,100%);max-height:92vh;overflow:auto}
+  #onlinePanel input{width:100%;padding:13px;margin:7px 0 10px;border-radius:10px;border:1px solid #627b99;background:#07111e;color:#fff;font-size:16px}
+  #onlinePanel .wide{width:100%;margin:5px 0}
+  #onlineInfo{position:fixed;z-index:4;top:72px;left:12px;pointer-events:none;background:#06101be8;border:1px solid #7da4ca;border-radius:12px;padding:8px 12px;font-size:12px;line-height:1.5;display:none;max-width:min(65vw,330px)}
+  #hostStart{display:none;position:fixed;z-index:5;left:50%;bottom:18px;transform:translateX(-50%);pointer-events:auto;background:#176b48;border-color:#75e6ae;padding:12px 22px;font-size:14px}
+  #spawnBarrier{display:none;position:fixed;z-index:2;inset:0;pointer-events:none}
+  #onlinePlayers{font-weight:700;color:#b8dcff}
   @media (orientation:portrait) and (max-width:900px){#rotate{display:flex} #start{display:none}}
   @media (orientation:landscape) and (max-height:500px){.pill{font-size:10px;padding:5px 8px;max-width:48vw}.actions .icon-btn{width:42px;height:42px;min-width:42px;font-size:18px}.actions{gap:5px}#stick{width:92px;height:92px}#knob{width:38px;height:38px;left:26px;top:26px}#mapPanel{width:min(68vw,520px)}#inventoryPanel{top:60px}}
 </style>
@@ -94,9 +103,13 @@
 </div>
 <div id="welcome"><div class="intro"><h1>SELAMAT DATANG DI GAME LABIRIN.</h1><p>Tujuanmu hanya satu, keluar.<br>Masuklah ke pintu keluar agar bisa menyelesaikan game dengan menggunakan kunci pintu keluar. Kunci pintu keluar hanya ada di dalam salah satu ruangan besar yang terkunci oleh kunci berwarna. Kunci berwarna bisa kamu temukan di luar ruangan.<br><b>Gunakan senter kuning dan mendekatlah ke area terang untuk menghindari monster.</b><br>Selamat bermain.</p><h2 style="letter-spacing:.25em;margin:18px 0 4px">AEC</h2><button id="learnBtn">PELAJARI</button></div></div>
 <div id="finish"><div class="intro"><h1>MAP SELESAI</h1><p id="finishText">Satu permainan telah selesai.</p><button id="againBtn">MULAI LAGI</button></div></div>
+<div id="onlinePanel"><div class="intro"><h1>MODE ONLINE</h1><p>Masukkan nickname yang akan terlihat oleh pemain lain.</p><input id="nicknameInput" maxlength="18" placeholder="Nickname" autocomplete="nickname"><button id="createOnline" class="wide">BUAT PERMAINAN</button><button id="offlineMode" class="wide" style="background:#263447">MAIN OFFLINE</button><p style="margin:12px 0 2px">atau gabung menggunakan kode permainan</p><input id="roomCodeInput" maxlength="6" placeholder="KODE 6 KARAKTER" style="text-transform:uppercase"><button id="joinOnline" class="wide">GABUNG PERMAINAN</button><button id="backOnline" class="wide" style="background:#263447">KEMBALI</button><p id="onlineError" style="color:#ff9b9b;min-height:20px"></p></div></div>
+<div id="onlineInfo"></div><button id="hostStart">MULAI PERMAINAN</button>
 <div id="rotate"><div><div style="font-size:42px">📱 ↻</div><h2>Putar HP ke mode landscape</h2><p>Game dirancang untuk layar 16:9 mendatar.</p></div></div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+const supabase=createClient('https://hyucnfxabyyeegxhozzn.supabase.co','sb_publishable_TfssNZ6Hq21nSpsR9QGXRA_f3BzF1CN');
 const host=document.getElementById('game');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x02040a);scene.fog=new THREE.FogExp2(0x02040a,.031);
 const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.08,180);camera.position.set(0,1.65,0);
@@ -108,6 +121,35 @@ const glow=new THREE.PointLight(0x3bff9a,2.5,12);scene.add(glow);
 const world=new THREE.Group();scene.add(world);
 const N=61,CELL=3.1,WALL=3.5;let grid=[],mapNo=1,yaw=0,pitch=0,started=false,won=false,flashOn=false,yellowOn=false,whiteCharge=100,whiteReload=0,yellowCharge=0,yellowBatteryStock=0,lampBatteryStock=0,keysOwned=new Set(),doors=[],drawers=[],nearest=null,openedDrawer=null,wallLamps=[],monsters=[],lootChest=null;
 let explored=new Set(),welcomeActive=false,welcomeTransition=false,welcomePaused=false,welcomePending=false,welcomeDelay=0,welcomeRemaining=5,welcomeLast=0,monsterTick=0;
+let online=false,isHost=false,roomCode='',playerId=crypto.randomUUID(),nickname='',roomChannel=null,roomExpiresAt=0,roomPoll=null,netTick=0,lastNetSent=0,remotePlayers=new Map(),spawnBarrier=null,onlineRoom=null,sharedKeys=new Set(),sharedExplored=new Set(),lastRoomWrite=0,gameEndingSent=false;
+const remoteGroup=new THREE.Group();scene.add(remoteGroup);
+function onlineInfo(text){const el=document.getElementById('onlineInfo');el.innerHTML=text;el.style.display='block'}
+function randomCode(){const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let out='';for(let i=0;i<6;i++)out+=chars[Math.floor(Math.random()*chars.length)];return out}
+function roomRemaining(){return Math.max(0,Math.ceil((roomExpiresAt-Date.now())/1000))}
+function refreshOnlineInfo(){if(!online||!roomCode)return;const sec=roomRemaining();onlineInfo(`<b>KODE PERMAINAN: ${roomCode}</b>${onlineRoom?.status==='waiting'?`<br>Kode berlaku: ${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}`:''}<br><span id="onlinePlayers">Pemain: ${remotePlayers.size+1}/4</span>${onlineRoom?.status==='waiting'?'<br>Menunggu host memulai permainan…':''}`);if(sec<=0&&onlineRoom?.status==='waiting'){showMessage('Kode permainan telah kedaluwarsa.');leaveOnline(false)}}
+function makeBarrier(){if(spawnBarrier)world.remove(spawnBarrier);spawnBarrier=new THREE.Group();const mat=new THREE.MeshBasicMaterial({color:0x48b9ff,transparent:true,opacity:.22,wireframe:true});const sp=cellPos(1,1);for(let i=0;i<12;i++){const a=i*Math.PI/6,x=sp.x+Math.cos(a)*7,z=sp.z+Math.sin(a)*7;const post=new THREE.Mesh(new THREE.CylinderGeometry(.07,.07,3.2,6),mat);post.position.set(x,1.6,z);spawnBarrier.add(post)}const ring=new THREE.Mesh(new THREE.TorusGeometry(7,.06,5,48),mat);ring.rotation.x=Math.PI/2;ring.position.set(sp.x,.12,sp.z);spawnBarrier.add(ring);world.add(spawnBarrier)}
+function clearBarrier(){if(spawnBarrier){world.remove(spawnBarrier);spawnBarrier=null}}
+function waitingBarrierBlocks(x,z){if(!online||onlineRoom?.status!=='waiting')return false;const sp=cellPos(1,1);return Math.hypot(x-sp.x,z-sp.z)>7.1}
+function createRemote(id,name){const g=new THREE.Group();const body=new THREE.Mesh(new THREE.CapsuleGeometry(.36,.75,4,8),new THREE.MeshStandardMaterial({color:0x4d9bce,roughness:.8}));body.position.y=1.05;g.add(body);const head=new THREE.Mesh(new THREE.SphereGeometry(.25,10,8),new THREE.MeshStandardMaterial({color:0xb8cce0}));head.position.y=1.72;g.add(head);const lamp=new THREE.SpotLight(0xffffff,32,22,Math.PI/5,.5,1.2);lamp.position.set(0,1.55,0);lamp.target.position.set(0,1.35,-7);g.add(lamp,lamp.target);g.userData={body,lamp,targetPos:new THREE.Vector3(),yaw:0,name};remoteGroup.add(g);remotePlayers.set(id,g);return g}
+function updateRemote(payload){if(!payload||payload.id===playerId)return;let g=remotePlayers.get(payload.id)||createRemote(payload.id,payload.nickname||'Pemain');g.userData.targetPos.set(Number(payload.x)||0,0,Number(payload.z)||0);g.userData.yaw=Number(payload.yaw)||0;g.userData.lamp.visible=!!payload.flashOn;g.userData.lamp.target.position.set(0,1.35,-7);g.userData.body.material.color.set(payload.flashOn?0x77c9ff:0x4d9bce)}
+function applySharedState(row){if(!row)return;onlineRoom=row;roomExpiresAt=new Date(row.expires_at).getTime();if(row.status==='playing')clearBarrier();if(row.status==='finished'){won=true;document.getElementById('finishText').textContent='🏆 Semua pemain berhasil keluar!';document.getElementById('finish').style.display='flex'}if(row.status==='gameover'){won=true;document.getElementById('jumpscare').classList.add('show');setTimeout(()=>{document.getElementById('jumpscare').classList.remove('show');document.getElementById('finishText').textContent='GAME OVER! Salah satu pemain tertangkap monster.';document.getElementById('finish').style.display='flex'},900)}
+ const keys=row.keys||[];for(const k of keys){keysOwned.add(k);sharedKeys.add(k)}doors.forEach(d=>{if((row.unlocked||[]).includes(keyAt(d.x,d.z))){d.unlocked=true;d.mesh.visible=false}});for(const cell of (row.explored||[])){explored.add(cell);sharedExplored.add(cell)}updateKeys();drawMap();if(row.status==='waiting')makeBarrier();else clearBarrier();refreshOnlineInfo()}
+async function writeRoom(patch){if(!online||!roomCode)return;const {error}=await supabase.from('maze_rooms').update({...patch,updated_at:new Date().toISOString()}).eq('code',roomCode);if(error)console.warn('Room sync:',error.message)}
+async function syncSharedKeys(){if(!online)return;const {data:old}=await supabase.from('maze_rooms').select('keys').eq('code',roomCode).single();const merged=[...new Set([...(old?.keys||[]),...keysOwned])];await writeRoom({keys:merged});const {data}=await supabase.from('maze_rooms').select('*').eq('code',roomCode).single();if(data){applySharedState(data);roomChannel?.send({type:'broadcast',event:'state',payload:{room:data}})}}
+async function syncSharedUnlocks(){if(!online)return;const {data:old}=await supabase.from('maze_rooms').select('unlocked').eq('code',roomCode).single();const unlocked=[...new Set([...(old?.unlocked||[]),...doors.filter(d=>d.unlocked).map(d=>keyAt(d.x,d.z))])];await writeRoom({unlocked});const {data}=await supabase.from('maze_rooms').select('*').eq('code',roomCode).single();if(data)roomChannel?.send({type:'broadcast',event:'state',payload:{room:data}})}
+async function joinOrCreate(mode){const nick=document.getElementById('nicknameInput').value.trim();if(nick.length<2){document.getElementById('onlineError').textContent='Nickname minimal 2 karakter.';return}nickname=nick;document.getElementById('onlineError').textContent='Menghubungkan…';try{
+ if(mode==='create'){roomCode=randomCode();mapNo=1+Math.floor(Math.random()*100);roomExpiresAt=Date.now()+300000;const row={code:roomCode,host_id:playerId,map_no:mapNo,status:'waiting',expires_at:new Date(roomExpiresAt).toISOString(),keys:[],unlocked:[],explored:[],game_over:false};const {error}=await supabase.from('maze_rooms').insert(row);if(error)throw error;isHost=true;}
+ else{roomCode=document.getElementById('roomCodeInput').value.trim().toUpperCase();if(!/^[A-HJ-NP-Z2-9]{6}$/.test(roomCode))throw new Error('Kode harus 6 karakter.');const {data,error}=await supabase.from('maze_rooms').select('*').eq('code',roomCode).maybeSingle();if(error)throw error;if(!data)throw new Error('Kode tidak ditemukan atau sudah kedaluwarsa.');if(new Date(data.expires_at).getTime()<Date.now()||data.status!=='waiting')throw new Error('Kode sudah kedaluwarsa atau permainan telah dimulai.');onlineRoom=data;mapNo=data.map_no;roomExpiresAt=new Date(data.expires_at).getTime();isHost=false;}
+ const {count,error:countErr}=await supabase.from('maze_players').select('*',{count:'exact',head:true}).eq('room_code',roomCode).gt('last_seen',new Date(Date.now()-20000).toISOString());if(countErr)throw countErr;if(count>=4)throw new Error('Room sudah penuh (maksimal 4 pemain).');const {error:playerErr}=await supabase.from('maze_players').insert({id:playerId,room_code:roomCode,nickname,x:cellPos(1,1).x,z:cellPos(1,1).z,yaw:0,pitch:0,flash_on:false});if(playerErr)throw playerErr;
+ online=true;rebuild();started=true;won=false;makeBarrier();document.getElementById('onlinePanel').style.display='none';document.getElementById('start').style.display='none';document.getElementById('finish').style.display='none';document.getElementById('welcome').style.display='none';document.body.classList.remove('intro-active');welcomeActive=welcomePending=welcomeTransition=false;document.getElementById('hostStart').style.display=isHost?'block':'none';document.getElementById('hostStart').disabled=true;
+ const {data:roomData}=await supabase.from('maze_rooms').select('*').eq('code',roomCode).single();applySharedState(roomData);await syncPlayerList();subscribeRoom();refreshOnlineInfo();document.getElementById('onlineError').textContent='';if(!document.fullscreenElement)document.documentElement.requestFullscreen?.().catch(()=>{});
+ }catch(err){document.getElementById('onlineError').textContent=err.message||'Gagal terhubung ke permainan.'}}
+async function syncPlayerList(){if(!online)return;const {data}=await supabase.from('maze_players').select('*').eq('room_code',roomCode).gt('last_seen',new Date(Date.now()-20000).toISOString());if(!data)return;const ids=new Set(data.map(p=>p.id));for(const [id,g] of remotePlayers)if(!ids.has(id)){remoteGroup.remove(g);remotePlayers.delete(id)}for(const p of data)if(p.id!==playerId)updateRemote(p)}
+function subscribeRoom(){if(roomChannel)supabase.removeChannel(roomChannel);roomChannel=supabase.channel('maze:'+roomCode,{config:{broadcast:{self:false},presence:{key:playerId}}});roomChannel.on('broadcast',{event:'pos'},({payload})=>updateRemote(payload)).on('broadcast',{event:'state'},({payload})=>{if(payload?.room)applySharedState(payload.room);if(payload?.caught){won=true;document.getElementById('jumpscare').classList.add('show');setTimeout(()=>{document.getElementById('jumpscare').classList.remove('show');document.getElementById('finishText').textContent='GAME OVER! Salah satu pemain tertangkap monster.';document.getElementById('finish').style.display='flex'},900)}if(payload?.won){won=true;document.getElementById('finishText').textContent='🏆 Semua pemain berhasil keluar!';document.getElementById('finish').style.display='flex'}}).subscribe();roomChannel.track({id:playerId,nickname});if(roomPoll)clearInterval(roomPoll);roomPoll=setInterval(async()=>{if(!online)return;const {data}=await supabase.from('maze_rooms').select('*').eq('code',roomCode).maybeSingle();if(data)applySharedState(data);await syncPlayerList()},1000);}
+async function leaveOnline(show=true){if(roomPoll){clearInterval(roomPoll);roomPoll=null;}if(roomChannel){await supabase.removeChannel(roomChannel);roomChannel=null}if(online&&roomCode)await supabase.from('maze_players').delete().eq('id',playerId);online=false;isHost=false;roomCode='';remoteGroup.clear();remotePlayers.clear();document.getElementById('onlineInfo').style.display='none';document.getElementById('hostStart').style.display='none';clearBarrier();if(show)showMessage('Keluar dari permainan online.')}
+async function startOnlineGame(){if(!online||!isHost||!onlineRoom)return;const {count}=await supabase.from('maze_players').select('*',{count:'exact',head:true}).eq('room_code',roomCode).gt('last_seen',new Date(Date.now()-20000).toISOString());if((count||0)<2){showMessage('Tunggu minimal satu pemain bergabung.');return}await writeRoom({status:'playing'});onlineRoom.status='playing';roomChannel?.send({type:'broadcast',event:'state',payload:{room:{...onlineRoom,status:'playing'}}});clearBarrier();document.getElementById('hostStart').style.display='none';refreshOnlineInfo();}
+document.getElementById('offlineMode').onclick=()=>{document.getElementById('onlinePanel').style.display='none';startRandomGame()};document.getElementById('createOnline').onclick=()=>joinOrCreate('create');document.getElementById('joinOnline').onclick=()=>joinOrCreate('join');document.getElementById('backOnline').onclick=()=>{document.getElementById('onlinePanel').style.display='none';document.getElementById('start').style.display='flex'};document.getElementById('hostStart').onclick=startOnlineGame;
+
 const keyColors={kuning:0xffd43b,biru:0x3a9dff,merah:0xff4b4b,hijau:0x39e58b};
 const keyLabels={kuning:'Kuning',biru:'Biru',merah:'Merah',hijau:'Hijau',keluar:'Keluar'};
 const materials={
@@ -318,7 +360,7 @@ function interact(){
   const d=nearest.data;
   if(!d.opened){d.opened=true;d.wasOpened=true;d.front.position.z-=.55;openedDrawer=d;
    let found=[];
-   if(d.item?.type==='key'&&!d.collected){keysOwned.add(d.item.color);d.collected=true;found.push('Kunci '+keyLabels[d.item.color]);updateKeys()}
+   if(d.item?.type==='key'&&!d.collected){keysOwned.add(d.item.color);d.collected=true;found.push('Kunci '+keyLabels[d.item.color]);updateKeys();if(online)syncSharedKeys()}
    else if(d.item?.type==='yellowBattery'&&!d.collected){yellowBatteryStock++;d.collected=true;found.push('Baterai senter kuning +1');updateBattery()}
    else if(d.item?.type==='lampBattery'&&!d.collected){d.collected=true;found.push('Laci kosong');}
    else if(!d.checked){found.push('Laci kosong')}
@@ -327,7 +369,7 @@ function interact(){
   }else{d.opened=false;d.front.position.copy(d.frontHome);openedDrawer=null;document.getElementById('interactBtn').textContent='BUKA LACI'}
  }else if(nearest.kind==='door'){
   let d=nearest.data;if(d.unlocked)return;
-  if(keysOwned.has(d.color)){d.unlocked=true;d.mesh.visible=false;updateKeys();showMessage(d.exit?'Pintu keluar terbuka!':'Pintu '+keyLabels[d.color]+' terbuka!')}
+  if(keysOwned.has(d.color)){d.unlocked=true;d.mesh.visible=false;updateKeys();if(online)syncSharedUnlocks();showMessage(d.exit?'Pintu keluar terbuka!':'Pintu '+keyLabels[d.color]+' terbuka!')}
   else showMessage(d.exit?'Cari kunci keluar di laci salah satu ruangan.':'Kamu membutuhkan kunci '+keyLabels[d.color]+'.');
  }else if(nearest.kind==='chest'){
   const now=performance.now();
@@ -368,7 +410,7 @@ function startRandomGame(){
  const blink=document.getElementById('blink');blink.classList.remove('play');void blink.offsetWidth;blink.classList.add('play');
  revealMap();drawMap();
 }
-document.getElementById('playBtn').onclick=startRandomGame;document.getElementById('againBtn').onclick=startRandomGame;
+document.getElementById('playBtn').onclick=()=>{document.getElementById('onlinePanel').style.display='flex'};document.getElementById('againBtn').onclick=()=>{if(online){leaveOnline(false)}startRandomGame()};
 document.getElementById('learnBtn').onclick=()=>{if(!welcomeActive)return;welcomePaused=!welcomePaused;document.getElementById('learnBtn').textContent=welcomePaused?'LANJUTKAN':'PELAJARI';welcomeLast=performance.now()};
 function revealMap(){
  const px=Math.round(camera.position.x/CELL+(N-1)/2),pz=Math.round(camera.position.z/CELL+(N-1)/2),radius=3;
@@ -439,7 +481,7 @@ function updateMonsters(dt,now){
   const dest=cellPos(m.nextX,m.nextZ),dx=dest.x-m.group.position.x,dz=dest.z-m.group.position.z,dist=Math.hypot(dx,dz);
   if(dist>.16){const speed=m.returnHome?2.8:3.65,step=Math.min(dist,speed*dt);m.group.position.x+=dx/dist*step;m.group.position.z+=dz/dist*step;m.group.rotation.y=Math.atan2(dx,dz);}
   if(Math.hypot(m.group.position.x-camera.position.x,m.group.position.z-camera.position.z)<1.12){
-   won=true;
+   won=true;if(online){writeRoom({status:'gameover',game_over:true});roomChannel?.send({type:'broadcast',event:'state',payload:{caught:true}})}
    const scare=document.getElementById('jumpscare');scare.classList.add('show');
    setTimeout(()=>{scare.classList.remove('show');document.getElementById('finishText').textContent='GAME OVER! Kamu tertangkap monster.';document.getElementById('finish').style.display='flex';},900);
    return;
@@ -467,7 +509,7 @@ function animate(now){requestAnimationFrame(animate);let dt=Math.min((now-last)/
   const forward=(keysDown.w||keysDown.arrowup?1:0)-(keysDown.s||keysDown.arrowdown?1:0)-joyY;
   const side=(keysDown.d||keysDown.arrowright?1:0)-(keysDown.a||keysDown.arrowleft?1:0)+joyX;
   const speed=4.8,dx=(-Math.sin(yaw)*forward+Math.cos(yaw)*side)*speed*dt,dz=(-Math.cos(yaw)*forward-Math.sin(yaw)*side)*speed*dt;
-  if(canMove(camera.position.x+dx,camera.position.z))camera.position.x+=dx;if(canMove(camera.position.x,camera.position.z+dz))camera.position.z+=dz;
+  if(canMove(camera.position.x+dx,camera.position.z)&&!waitingBarrierBlocks(camera.position.x+dx,camera.position.z))camera.position.x+=dx;if(canMove(camera.position.x,camera.position.z+dz)&&!waitingBarrierBlocks(camera.position.x,camera.position.z+dz))camera.position.z+=dz;
   camera.rotation.order='YXZ';camera.rotation.y=yaw;camera.rotation.x=pitch;
   flashlight.position.set(camera.position.x,camera.position.y-.12,camera.position.z);
   yellowFlashlight.position.copy(flashlight.position);
@@ -484,16 +526,18 @@ function animate(now){requestAnimationFrame(animate);let dt=Math.min((now-last)/
   for(const d of doors){if(d.unlocked)continue;const p=cellPos(d.x,d.z),dist=Math.hypot(camera.position.x-p.x,camera.position.z-p.z);if(dist<3.25)nearby.push({kind:'door',data:d,dist});if(dist<best){best=dist;nearest={kind:'door',data:d}}}
   if(lootChest){const p=cellPos(lootChest.x,lootChest.z),dist=Math.hypot(camera.position.x-p.x,camera.position.z-p.z);if(dist<3.25)nearby.push({kind:'chest',data:lootChest,dist});if(dist<best){best=dist;nearest={kind:'chest',data:lootChest}}}
   for(const l of wallLamps){if(l.powered)continue;const p=cellPos(l.x,l.z),dist=Math.hypot(camera.position.x-p.x,camera.position.z-p.z);if(dist<3.25)nearby.push({kind:'lamp',data:l,dist});if(dist<best){best=dist;nearest={kind:'lamp',data:l}}}
-  updateMonsters(dt,now);
+  if(!online||onlineRoom?.status==='playing')updateMonsters(dt,now);
   const warning=monsters.some(m=>!m.eliminated&&m.group.visible&&!m.returnHome&&!playerInSafeLight()&&hasLineToMonster(m));document.getElementById('monsterWarning').style.display=warning?'block':'none';
   const actions=document.getElementById('interactionActions');
   const actionSignature=nearby.map(o=>o.kind+':'+o.data.x+':'+o.data.z+':'+(o.data.opened?'o':'c')).sort().join('|');
   const labels={drawer:o=>o.opened?'TUTUP LACI':'BUKA LACI',door:()=> 'BUKA PINTU',lamp:()=> 'NYALAKAN LAMPU',chest:()=> 'LOOTING'};
   if(actions.dataset.signature!==actionSignature){actions.replaceChildren();actions.dataset.signature=actionSignature;nearby.sort((a,b)=>a.dist-b.dist).forEach(o=>{const b=document.createElement('button');b.textContent=labels[o.kind](o.data);b.style.pointerEvents='auto';b.onclick=e=>{e.preventDefault();e.stopPropagation();nearest=o;interact()};actions.appendChild(b)})}
   let ib=document.getElementById('interactBtn');ib.style.display='none';
-  let exit=doors.find(d=>d.exit);let ep=cellPos(exit.x,exit.z);if(exit.unlocked&&Math.hypot(camera.position.x-ep.x,camera.position.z-ep.z)<2.2){won=true;document.getElementById('finishText').textContent='🏆 MAP '+mapNo+' / 100 selesai. Tekan tombol untuk memilih map acak baru.';document.getElementById('finish').style.display='flex';}
-  revealMap();mapTick+=dt;if(mapTick>.5){drawMap();mapTick=0}
+  let exit=doors.find(d=>d.exit);let ep=cellPos(exit.x,exit.z);if(exit.unlocked&&Math.hypot(camera.position.x-ep.x,camera.position.z-ep.z)<2.2){won=true;if(online){writeRoom({status:'finished'});roomChannel?.send({type:'broadcast',event:'state',payload:{won:true}})}document.getElementById('finishText').textContent=online?'🏆 Semua pemain berhasil keluar!':'🏆 MAP '+mapNo+' / 100 selesai. Tekan tombol untuk memilih map acak baru.';document.getElementById('finish').style.display='flex';}
+  revealMap();mapTick+=dt;if(mapTick>.5){drawMap();mapTick=0}if(online){netTick+=dt;if(netTick>.10){netTick=0;roomChannel?.send({type:'broadcast',event:'pos',payload:{id:playerId,nickname,x:camera.position.x,z:camera.position.z,yaw,flashOn:flashOn||yellowOn}});}if(onlineRoom?.status==='playing'&&now-lastRoomWrite>1300){lastRoomWrite=now;(async()=>{const {data}=await supabase.from('maze_rooms').select('explored').eq('code',roomCode).single();const union=[...new Set([...(data?.explored||[]),...sharedExplored,...explored])];sharedExplored=new Set(union);await writeRoom({explored:union});})();}}
  }
+ if(online){if(now-lastNetSent>1800){lastNetSent=now;refreshOnlineInfo();syncPlayerList();supabase.from('maze_players').update({last_seen:new Date().toISOString(),x:camera.position.x,z:camera.position.z,yaw,pitch,flash_on:flashOn||yellowOn}).eq('id',playerId).then(()=>{});}if(roomRemaining()<=0&&onlineRoom?.status==='waiting'){showMessage('Kode permainan kedaluwarsa.');leaveOnline(false)}if(isHost&&onlineRoom?.status==='waiting'){const count=remotePlayers.size+1;document.getElementById('hostStart').style.display=count>1?'block':'none';document.getElementById('hostStart').disabled=count<2}}
+ for(const g of remotePlayers.values()){g.position.lerp(g.userData.targetPos,.32);g.rotation.y=g.userData.yaw;}
  renderer.render(scene,camera);
 }
 rebuild();requestAnimationFrame(animate);
