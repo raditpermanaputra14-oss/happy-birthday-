@@ -356,6 +356,8 @@ document.getElementById('teleportBtn').onclick=()=>{
  if(!started||won)return;
  if(now<teleportCooldownUntil){const left=Math.ceil((teleportCooldownUntil-now)/1000);showMessage('Teleport belum siap. Tunggu '+Math.floor(left/60)+' menit '+(left%60)+' detik.');return;}
  const sp=cellPos(1,1);camera.position.set(sp.x,1.65,sp.z);teleportCooldownUntil=now+300000;
+ // Sebarkan pencarian jalur monster setelah teleport agar tidak menumpuk pada satu frame.
+ pathfindingNextAt=now+250;monsters.forEach((m,i)=>{if(!m.eliminated)m.repathAt=now+350+i*220;});
  showMessage('TELEPORT BERHASIL! Kamu kembali ke titik spawn. Cooldown 5 menit.');
 };
 document.getElementById('mapBtn').onclick=()=>{let p=document.getElementById('mapPanel');p.style.display=p.style.display==='block'?'none':'block';document.getElementById('inventoryPanel').style.display='none';drawMap()};
@@ -401,8 +403,11 @@ function drawMap(){let c=document.getElementById('map'),ctx=c.getContext('2d'),s
  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc((px+.5)*s,(pz+.5)*s,s*.34,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#fff';ctx.beginPath();ctx.moveTo((px+.5)*s,(pz+.5)*s);ctx.lineTo((px+.5)*s-Math.sin(yaw)*s*1.8,(pz+.5)*s-Math.cos(yaw)*s*1.8);ctx.stroke();
 }
 function cellFromWorld(x,z){return [Math.max(0,Math.min(N-1,Math.round(x/CELL+(N-1)/2))),Math.max(0,Math.min(N-1,Math.round(z/CELL+(N-1)/2)))];}
+let pathDoorSignature='',cachedClosedDoorCells=new Set(),pathfindingNextAt=0;
 function findPath(sx,sz,tx,tz){
- const closedDoorCells=new Set(doors.filter(d=>!d.unlocked).map(d=>keyAt(d.x,d.z)));
+ const signature=doors.map(d=>d.unlocked?'1':'0').join('');
+ if(signature!==pathDoorSignature){pathDoorSignature=signature;cachedClosedDoorCells=new Set(doors.filter(d=>!d.unlocked).map(d=>keyAt(d.x,d.z)));}
+ const closedDoorCells=cachedClosedDoorCells;
  const start=keyAt(sx,sz),goal=keyAt(tx,tz),q=[[sx,sz]],prev=new Map([[start,null]]);
  for(let i=0;i<q.length;i++){const [x,z]=q[i];if(x===tx&&z===tz)break;
   for(const [nx,nz] of [[x+1,z],[x-1,z],[x,z+1],[x,z-1]]){
@@ -429,7 +434,7 @@ function updateMonsters(dt,now){
  for(const m of monsters){
   if(m.eliminated){if(now<m.hiddenUntil)continue;const home=cellPos(m.homeX,m.homeZ);m.group.position.set(home.x,0,home.z);m.nextX=m.homeX;m.nextZ=m.homeZ;m.repathAt=0;m.hiddenUntil=0;m.exposure=0;m.eliminated=false;m.group.visible=true;}
   m.group.visible=true;
-  if(now>=m.repathAt){
+  if(now>=m.repathAt&&now>=pathfindingNextAt){
    const here=cellFromWorld(m.group.position.x,m.group.position.z);
    const route=findPath(here[0],here[1],target[0],target[1]);
    const pathDistance=route?route.length:999;
@@ -438,6 +443,7 @@ function updateMonsters(dt,now){
    m.nextX=m.returnHome?m.homeX:(step?step[0]:m.homeX);
    m.nextZ=m.returnHome?m.homeZ:(step?step[1]:m.homeZ);
    m.repathAt=now+950;
+   pathfindingNextAt=now+140;
   }
   const dxm=m.group.position.x-camera.position.x,dzm=m.group.position.z-camera.position.z;
   const distToMonster=Math.hypot(dxm,dzm);
