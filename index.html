@@ -16,7 +16,7 @@
   .actions{display:flex;gap:8px;pointer-events:auto}
   button{color:#edf5ff;background:#111d2c;border:1px solid #61748f;border-radius:12px;padding:10px 13px;font-weight:700;font-size:12px;box-shadow:0 4px 16px #0008}
   button:active,button.active{background:#244b70;border-color:#9bcaff}
-  #crosshair{position:absolute;left:50%;top:50%;width:10px;height:10px;transform:translate(-50%,-50%);opacity:.6}
+  #monsterWarning{display:none;position:fixed;z-index:4;top:18%;left:50%;transform:translateX(-50%);max-width:92%;text-align:center;color:#ff2424;font-weight:1000;font-size:clamp(17px,4vw,30px);letter-spacing:.08em;text-shadow:0 0 5px #260000,0 0 16px #d00000;animation:bloodPulse .7s infinite alternate;pointer-events:none}@keyframes bloodPulse{to{opacity:.7;text-shadow:0 0 22px #f00}}\n  #crosshair{position:absolute;left:50%;top:50%;width:10px;height:10px;transform:translate(-50%,-50%);opacity:.6}
   #crosshair:before,#crosshair:after{content:"";position:absolute;background:#d9eaff;border-radius:2px}
   #crosshair:before{width:10px;height:1px;top:4px}#crosshair:after{height:10px;width:1px;left:4px}
   #controls{position:absolute;left:16px;right:16px;bottom:max(15px,env(safe-area-inset-bottom));display:flex;justify-content:space-between;align-items:end;pointer-events:none} #interactBtn{pointer-events:auto;touch-action:manipulation;min-width:112px}
@@ -54,7 +54,7 @@
 </style>
 </head>
 <body>
-<div id="game"></div><div id="blink"></div><div id="jumpscare"><div>👹</div><strong>TERTANGKAP!</strong></div>
+<div id="game"></div><div id="monsterWarning">WASPADA MONSTER MENDEKAT</div><div id="blink"></div><div id="jumpscare"><div>👹</div><strong>TERTANGKAP!</strong></div>
 <div id="hud">
   <div class="topbar">
     <div class="pill">LABIRIN GELAP <span id="steps">• MAP 1/100</span><br>⚪ <span id="whiteStatus">SENTER PUTIH: 100%</span>　🟡 <span id="yellowStatus">0%</span>　🔋 Lampu <span id="lampStock">0/5</span>　🔋 Kuning <span id="yellowStock">0</span>　🗝 <span id="keys">—</span></div>
@@ -81,8 +81,8 @@
     <button id="playBtn">MULAI MENJELAJAH</button>
   </div>
 </div>
-<div id="welcome"><div class="intro"><h1>SELAMAT DATANG DI GAME LABIRIN.</h1><p>Tujuanmu hanya satu, keluar.<br>Masuklah ke pintu keluar agar bisa menyelesaikan game dengan menggunakan kunci pintu keluar. Kunci pintu keluar hanya ada di dalam salah satu ruangan besar yang terkunci oleh kunci berwarna. Kunci berwarna bisa kamu temukan di luar ruangan.<br><b>Gunakan senter kuning atau pergi ke area terang untuk menghindari kejaran monster.</b><br>Selamat bermain.</p><h2 style="letter-spacing:.25em;margin:18px 0 4px">AEC</h2><button id="learnBtn">PELAJARI</button></div></div>
-<div id="finish"><div class="intro"><h1>MAP SELESAI</h1><p id="finishText">Satu permainan telah selesai.</p><button id="againBtn">MULAI GAME BARU</button></div></div>
+<div id="welcome"><div class="intro"><h1>SELAMAT DATANG DI GAME LABIRIN.</h1><p>Tujuanmu hanya satu, keluar.<br>Masuklah ke pintu keluar agar bisa menyelesaikan game dengan menggunakan kunci pintu keluar. Kunci pintu keluar hanya ada di dalam salah satu ruangan besar yang terkunci oleh kunci berwarna. Kunci berwarna bisa kamu temukan di luar ruangan.<br><b>Gunakan senter kuning dan mendekatlah ke area terang untuk menghindari monster.</b><br>Selamat bermain.</p><h2 style="letter-spacing:.25em;margin:18px 0 4px">AEC</h2><button id="learnBtn">PELAJARI</button></div></div>
+<div id="finish"><div class="intro"><h1>MAP SELESAI</h1><p id="finishText">Satu permainan telah selesai.</p><button id="againBtn">MULAI LAGI</button></div></div>
 <div id="rotate"><div><div style="font-size:42px">📱 ↻</div><h2>Putar HP ke mode landscape</h2><p>Game dirancang untuk layar 16:9 mendatar.</p></div></div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
@@ -322,10 +322,12 @@ document.getElementById('flashBtn').onclick=()=>{
  if(whiteReload>0)return;
  flashOn=!flashOn;flashlight.visible=flashOn&&whiteCharge>0;updateBattery();
 };
-document.getElementById('yellowBtn').onclick=()=>{
+const toggleYellow=()=>{
  if(!yellowOn&&yellowCharge<=0){if(yellowBatteryStock<=0){showMessage('Baterai senter kuning habis. Cari baterai di laci.');return;}yellowBatteryStock--;yellowCharge=100;}
  yellowOn=!yellowOn;yellowFlashlight.visible=yellowOn&&yellowCharge>0;updateBattery();
 };
+document.getElementById('yellowBtn').addEventListener('pointerdown',e=>{e.preventDefault();toggleYellow()},{passive:false});
+document.getElementById('yellowBtn').onclick=e=>e.preventDefault();
 document.getElementById('mapBtn').onclick=()=>{let p=document.getElementById('mapPanel');p.style.display=p.style.display==='block'?'none':'block';drawMap()};
 document.getElementById('fullBtn').onclick=()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.();else document.exitFullscreen?.()};
 function startRandomGame(){
@@ -356,7 +358,7 @@ function revealMap(){
 function drawMap(){let c=document.getElementById('map'),ctx=c.getContext('2d'),s=c.width/N;ctx.fillStyle='#03070c';ctx.fillRect(0,0,c.width,c.height);
  for(let y=0;y<N;y++)for(let x=0;x<N;x++){if(!explored.has(keyAt(x,y)))continue;ctx.fillStyle=grid[y]?.[x]?'#657487':'#1b354a';ctx.fillRect(x*s,y*s,s+.25,s+.25)}
  doors.forEach(d=>{if(!d.exit&&!explored.has(keyAt(d.x,d.z)))return;ctx.fillStyle=d.unlocked?'#293b4d':(d.exit?'#18d98b':`#${keyColors[d.color].toString(16).padStart(6,'0')}`);ctx.fillRect(d.x*s,d.z*s,s,s)});
- drawers.forEach(d=>{if(d.insideRoom)return;ctx.fillStyle=d.wasOpened?'#28e66b':'#e5c77a';ctx.fillRect((d.x+.22)*s,(d.z+.22)*s,s*.56,s*.56)});
+ drawers.forEach(d=>{if(d.insideRoom)return;ctx.fillStyle=d.wasOpened?'#28e66b':'#e5c77a';ctx.fillRect((d.x+.22)*s,(d.z+.22)*s,s*.56,s*.56);if(d.item?.type==='key'&&['kuning','biru','merah','hijau'].includes(d.item.color)&&!d.collected){ctx.strokeStyle='#fff';ctx.lineWidth=Math.max(2,s*.16);ctx.strokeRect((d.x+.08)*s,(d.z+.08)*s,s*.84,s*.84);ctx.fillStyle='#fff';ctx.beginPath();ctx.arc((d.x+.5)*s,(d.z+.5)*s,s*.17,0,Math.PI*2);ctx.fill();}});
  // External drawers only; monster positions are red and wall-lamp positions blue.
  
  monsters.forEach(m=>{const [mx,mz]=cellFromWorld(m.group.position.x,m.group.position.z);if(!m.eliminated){ctx.fillStyle='#ff3030';ctx.beginPath();ctx.arc((mx+.5)*s,(mz+.5)*s,s*.48,0,Math.PI*2);ctx.fill()}});
@@ -391,12 +393,7 @@ function hasLineToMonster(m){
 function updateMonsters(dt,now){
  const safe=playerInSafeLight(),target=cellFromWorld(camera.position.x,camera.position.z);
  for(const m of monsters){
-  if(m.eliminated)continue;
-  if(now<m.hiddenUntil){m.group.visible=false;continue}
-  if(m.hiddenUntil&&now>=m.hiddenUntil&&!m.group.visible){
-   const home=cellPos(m.homeX,m.homeZ);m.group.position.set(home.x,0,home.z);
-   m.nextX=m.homeX;m.nextZ=m.homeZ;m.repathAt=0;m.hiddenUntil=0;m.exposure=0;
-  }
+  if(m.eliminated){if(now<m.hiddenUntil)continue;const home=cellPos(m.homeX,m.homeZ);m.group.position.set(home.x,0,home.z);m.nextX=m.homeX;m.nextZ=m.homeZ;m.repathAt=0;m.hiddenUntil=0;m.exposure=0;m.eliminated=false;m.group.visible=true;}
   m.group.visible=true;
   if(now>=m.repathAt){
    const here=cellFromWorld(m.group.position.x,m.group.position.z);
@@ -408,23 +405,18 @@ function updateMonsters(dt,now){
    m.nextZ=m.returnHome?m.homeZ:(step?step[1]:m.homeZ);
    m.repathAt=now+350;
   }
-  if(yellowOn&&yellowCharge>0){
-   const dir=new THREE.Vector3(0,0,-1).applyEuler(camera.rotation).normalize();
-   const to=new THREE.Vector3(m.group.position.x-camera.position.x,0,m.group.position.z-camera.position.z);
-   const dist=to.length();
-   if(dist<14&&dist>0&&dir.dot(to.normalize())>.94&&hasLineToMonster(m))m.exposure+=dt;
-   else m.exposure=Math.max(0,m.exposure-dt*.7);
-   if(m.exposure>=5){
-    m.eliminated=true;m.exposure=0;m.group.visible=false;
-    showMessage('Monster berhasil dieliminasi oleh senter kuning!');continue;
-   }
-  }else m.exposure=0;
+  const dir=new THREE.Vector3(0,0,-1).applyEuler(camera.rotation).normalize();
+  const to=new THREE.Vector3(m.group.position.x-camera.position.x,0,m.group.position.z-camera.position.z);
+  const distToMonster=to.length();
+  const illuminated=yellowOn&&yellowCharge>0&&distToMonster<14&&distToMonster>0&&dir.dot(to.clone().normalize())>.94&&hasLineToMonster(m);
+  if(illuminated){m.exposure+=dt;if(m.exposure>=3){m.eliminated=true;m.exposure=0;m.group.visible=false;m.hiddenUntil=now+120000;showMessage('Monster berhasil dieliminasi! Kembali dalam 2 menit.');continue;}else{m.nextX=m.x;m.nextZ=m.z;continue;}}
+  else m.exposure=0;
   const dest=cellPos(m.nextX,m.nextZ),dx=dest.x-m.group.position.x,dz=dest.z-m.group.position.z,dist=Math.hypot(dx,dz);
   if(dist>.16){const speed=m.returnHome?2.8:3.65,step=Math.min(dist,speed*dt);m.group.position.x+=dx/dist*step;m.group.position.z+=dz/dist*step;m.group.rotation.y=Math.atan2(dx,dz);}
   if(!safe&&!m.returnHome&&Math.hypot(m.group.position.x-camera.position.x,m.group.position.z-camera.position.z)<.85){
    won=true;
    const scare=document.getElementById('jumpscare');scare.classList.add('show');
-   setTimeout(()=>{scare.classList.remove('show');document.getElementById('finishText').textContent='GAME OVER! Kamu tertangkap penjaga labirin.';document.getElementById('finish').style.display='flex';},900);
+   setTimeout(()=>{scare.classList.remove('show');document.getElementById('finishText').textContent='GAME OVER! Kamu tertangkap monster.';document.getElementById('finish').style.display='flex';},900);
    return;
   }
  }
@@ -468,6 +460,7 @@ function animate(now){requestAnimationFrame(animate);let dt=Math.min((now-last)/
   if(lootChest){let p=cellPos(lootChest.x,lootChest.z),dist=Math.hypot(camera.position.x-p.x,camera.position.z-p.z);if(dist<best){best=dist;nearest={kind:'chest',data:lootChest}}}
   for(const l of wallLamps){if(l.powered)continue;let p=cellPos(l.x,l.z),dist=Math.hypot(camera.position.x-p.x,camera.position.z-p.z);if(dist<best){best=dist;nearest={kind:'lamp',data:l}}}
   updateMonsters(dt,now);
+  const warning=monsters.some(m=>!m.eliminated&&m.group.visible&&!playerInSafeLight()&&Math.hypot(m.group.position.x-camera.position.x,m.group.position.z-camera.position.z)<13);document.getElementById('monsterWarning').style.display=warning?'block':'none';
   let ib=document.getElementById('interactBtn');ib.style.display=nearest?'block':'none';if(nearest){ib.textContent=nearest.kind==='drawer'?(nearest.data.opened?'TUTUP LACI':'BUKA LACI'):nearest.kind==='door'?'BUKA PINTU':nearest.kind==='chest'?'LOOT PETI (BATERAI)':'NYALAKAN LAMPU (1)';}
   let exit=doors.find(d=>d.exit);let ep=cellPos(exit.x,exit.z);if(exit.unlocked&&Math.hypot(camera.position.x-ep.x,camera.position.z-ep.z)<2.2){won=true;document.getElementById('finishText').textContent='🏆 MAP '+mapNo+' / 100 selesai. Tekan tombol untuk memilih map acak baru.';document.getElementById('finish').style.display='flex';}
   revealMap();mapTick+=dt;if(mapTick>.5){drawMap();mapTick=0}
