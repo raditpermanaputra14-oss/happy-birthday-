@@ -89,7 +89,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 const host=document.getElementById('game');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x02040a);scene.fog=new THREE.FogExp2(0x02040a,.031);
 const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.08,180);camera.position.set(0,1.65,0);
-const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.15));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=false;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.domElement.className='webgl';host.appendChild(renderer.domElement);
+const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=false;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.domElement.className='webgl';host.appendChild(renderer.domElement);
 const ambient=new THREE.AmbientLight(0x253247,.10);scene.add(ambient);
 const flashlight=new THREE.SpotLight(0xffffff,82,25,Math.PI/5,.48,1.35);scene.add(flashlight);scene.add(flashlight.target);
 const yellowFlashlight=new THREE.SpotLight(0xffd52a,105,23,Math.PI/4,.52,1.25);yellowFlashlight.visible=false;scene.add(yellowFlashlight);scene.add(yellowFlashlight.target);
@@ -136,7 +136,6 @@ function rebuild(){
  floorMesh=new THREE.Mesh(new THREE.PlaneGeometry(N*CELL,N*CELL),materials.floor);floorMesh.rotation.x=-Math.PI/2;floorMesh.position.y=0;world.add(floorMesh);
  ceilingMesh=new THREE.Mesh(new THREE.PlaneGeometry(N*CELL,N*CELL),new THREE.MeshStandardMaterial({color:0x080d15,roughness:1,side:THREE.DoubleSide}));ceilingMesh.rotation.x=Math.PI/2;ceilingMesh.position.y=WALL;world.add(ceilingMesh);
  const geo=new THREE.BoxGeometry(CELL,WALL,CELL);
- for(let z=0;z<N;z++)for(let x=0;x<N;x++)if(grid[z][x]){let m=new THREE.Mesh(geo,materials.wall);let p=cellPos(x,z);m.position.set(p.x,WALL/2,p.z);m.castShadow=false;m.receiveShadow=false;wallGroup.add(m)}
  // Four large side rooms with a single entrance each; all entrances connect to the main maze.
  const colors=['kuning','biru','merah','hijau','kuning','biru','merah','hijau'];
  let roomCenters=[];
@@ -189,7 +188,11 @@ function rebuild(){
  }
  // Rebuild all wall meshes after creating the rooms and their connected entrances.
  wallGroup.clear();
- for(let z=0;z<N;z++)for(let x=0;x<N;x++)if(grid[z][x]){let m=new THREE.Mesh(geo,materials.wall),p=cellPos(x,z);m.position.set(p.x,WALL/2,p.z);m.castShadow=false;m.receiveShadow=false;wallGroup.add(m)}
+ const wallCount=grid.reduce((sum,row)=>sum+row.reduce((n,v)=>n+(v?1:0),0),0);
+ const wallInstances=new THREE.InstancedMesh(geo,materials.wall,wallCount);wallInstances.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+ const wallDummy=new THREE.Object3D();let wallIndex=0;
+ for(let z=0;z<N;z++)for(let x=0;x<N;x++)if(grid[z][x]){const p=cellPos(x,z);wallDummy.position.set(p.x,WALL/2,p.z);wallDummy.updateMatrix();wallInstances.setMatrixAt(wallIndex++,wallDummy.matrix)}
+ wallInstances.instanceMatrix.needsUpdate=true;wallGroup.add(wallInstances);
  rooms.forEach(r=>{const p=cellPos(r.entryX,r.entryZ);let mesh=addBox(doorGroup,2.65,2.8,.28,new THREE.MeshStandardMaterial({color:keyColors[r.color],roughness:.5,metalness:.15}),p.x,1.4,p.z);doors.push({x:r.entryX,z:r.entryZ,color:r.color,mesh,unlocked:false,room:true,roomData:r})});
  // Exit gate is at the far end of the maze.
  const ex=N-2,ez=N-2,ep=cellPos(ex,ez);let exitMesh=addBox(doorGroup,2.7,2.9,.3,new THREE.MeshStandardMaterial({color:0x20d98b,emissive:0x064d2b}),ep.x,1.45,ep.z);
@@ -311,7 +314,7 @@ document.getElementById('yellowBtn').onclick=()=>{
 document.getElementById('mapBtn').onclick=()=>{let p=document.getElementById('mapPanel');p.style.display=p.style.display==='block'?'none':'block';drawMap()};
 document.getElementById('fullBtn').onclick=()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.();else document.exitFullscreen?.()};
 function startRandomGame(){
- mapNo=1+Math.floor(Math.random()*100);rebuild();started=true;won=false;
+ mapNo=1+Math.floor(Math.random()*100);rebuild();drawMap();started=true;won=false;
  document.getElementById('finish').style.display='none';document.getElementById('jumpscare').classList.remove('show');document.getElementById('start').style.display='none';
  // Request immersive landscape play immediately from the user's tap.
  if(!document.fullscreenElement)document.documentElement.requestFullscreen?.().catch(()=>{});
@@ -338,11 +341,11 @@ function revealMap(){
 function drawMap(){let c=document.getElementById('map'),ctx=c.getContext('2d'),s=c.width/N;ctx.fillStyle='#03070c';ctx.fillRect(0,0,c.width,c.height);
  for(let y=0;y<N;y++)for(let x=0;x<N;x++){if(!explored.has(keyAt(x,y)))continue;ctx.fillStyle=grid[y]?.[x]?'#657487':'#1b354a';ctx.fillRect(x*s,y*s,s+.25,s+.25)}
  doors.forEach(d=>{if(!d.exit&&!explored.has(keyAt(d.x,d.z)))return;ctx.fillStyle=d.unlocked?'#293b4d':(d.exit?'#18d98b':`#${keyColors[d.color].toString(16).padStart(6,'0')}`);ctx.fillRect(d.x*s,d.z*s,s,s)});
- drawers.forEach(d=>{if(d.insideRoom||!explored.has(keyAt(d.x,d.z)))return;ctx.fillStyle=d.wasOpened?'#28e66b':(d.item?.type==='key'?'#e7d18a':d.item?.type==='yellowBattery'?'#ffd52a':d.item?.type==='lampBattery'?'#55d9ff':'#8c9cae');ctx.fillRect((d.x+.28)*s,(d.z+.28)*s,s*.42,s*.42)});
+ drawers.forEach(d=>{if(d.insideRoom)return;ctx.fillStyle=d.wasOpened?'#28e66b':'#e5c77a';ctx.fillRect((d.x+.22)*s,(d.z+.22)*s,s*.56,s*.56)});
  // External drawers only; monster positions are red and wall-lamp positions blue.
- drawers.forEach(d=>{if(d.insideRoom||!explored.has(keyAt(d.x,d.z)))return;ctx.fillStyle='#e5c77a';ctx.fillRect((d.x+.22)*s,(d.z+.22)*s,s*.56,s*.56)});
- monsters.forEach(m=>{const [mx,mz]=cellFromWorld(m.group.position.x,m.group.position.z);if(explored.has(keyAt(mx,mz))){ctx.fillStyle='#ff3030';ctx.beginPath();ctx.arc((mx+.5)*s,(mz+.5)*s,s*.48,0,Math.PI*2);ctx.fill()}});
- wallLamps.forEach(l=>{if(explored.has(keyAt(l.x,l.z))){ctx.fillStyle='#268bff';ctx.fillRect((l.x+.18)*s,(l.z+.18)*s,s*.64,s*.64)}});
+ 
+ monsters.forEach(m=>{const [mx,mz]=cellFromWorld(m.group.position.x,m.group.position.z);if(!m.eliminated){ctx.fillStyle='#ff3030';ctx.beginPath();ctx.arc((mx+.5)*s,(mz+.5)*s,s*.48,0,Math.PI*2);ctx.fill()}});
+ wallLamps.forEach(l=>{ctx.fillStyle='#268bff';ctx.fillRect((l.x+.18)*s,(l.z+.18)*s,s*.64,s*.64)});
  let px=Math.round(camera.position.x/CELL+(N-1)/2),pz=Math.round(camera.position.z/CELL+(N-1)/2);
  // Exit is the only permanent landmark on an otherwise undiscovered map.
  let exit=doors.find(d=>d.exit);if(exit){ctx.fillStyle='#18d98b';ctx.fillRect(exit.x*s,exit.z*s,s,s);ctx.fillStyle='#eafff5';ctx.font=`bold ${Math.max(8,s*.8)}px Arial`;ctx.fillText('E',(exit.x+.18)*s,(exit.z+.8)*s)}
@@ -452,7 +455,7 @@ function animate(now){requestAnimationFrame(animate);let dt=Math.min((now-last)/
   updateMonsters(dt,now);
   let ib=document.getElementById('interactBtn');ib.style.display=nearest?'block':'none';if(nearest){ib.textContent=nearest.kind==='drawer'?(nearest.data.opened?'TUTUP LACI':'BUKA LACI'):nearest.kind==='door'?'BUKA PINTU':nearest.kind==='chest'?'LOOT PETI (BATERAI)':'NYALAKAN LAMPU (1)';}
   let exit=doors.find(d=>d.exit);let ep=cellPos(exit.x,exit.z);if(exit.unlocked&&Math.hypot(camera.position.x-ep.x,camera.position.z-ep.z)<2.2){won=true;document.getElementById('finishText').textContent='🏆 MAP '+mapNo+' / 100 selesai. Tekan tombol untuk memilih map acak baru.';document.getElementById('finish').style.display='flex';}
-  revealMap();mapTick+=dt;if(mapTick>.22){drawMap();mapTick=0}
+  revealMap();mapTick+=dt;if(mapTick>.5){drawMap();mapTick=0}
  }
  renderer.render(scene,camera);
 }
