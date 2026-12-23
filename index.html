@@ -506,12 +506,15 @@ function hasLineBetween(ax,az,bx,bz){
  while(!(x===b[0]&&z===b[1])){let e=2*err;if(e>=dz){err+=dz;x+=sx}if(e<=dx){err+=dx;z+=sz}if(x===b[0]&&z===b[1])break;if(grid[z]?.[x]===1)return false;}
  return true;
 }
-function beamHitsPoint(origin,yawValue,pitchValue,tx,ty,tz,maxDistance=23){
- const dx=tx-origin.x,dy=ty-origin.y,dz=tz-origin.z,dist=Math.hypot(dx,dy,dz);
+function beamHitsPoint(origin,yawValue,pitchValue,tx,ty,tz,maxDistance=25){
+ const dx=tx-origin.x,dy=ty-origin.y,dz=tz-origin.z;
+ const dist=Math.hypot(dx,dy,dz);
  if(dist<.01||dist>maxDistance)return false;
- const dir=new THREE.Vector3(0,0,-1).applyEuler(new THREE.Euler(pitchValue||0,yawValue||0,0,'YXZ')).normalize();
+ const dir=new THREE.Vector3(0,0,-1)
+  .applyEuler(new THREE.Euler(pitchValue||0,yawValue||0,0,'YXZ')).normalize();
  const to=new THREE.Vector3(dx,dy,dz).normalize();
- return dir.dot(to)>=Math.cos(0.72)&&hasLineBetween(origin.x,origin.z,tx,tz);
+ // Wider tolerance matches the visible yellow flashlight cone.
+ return dir.dot(to)>=Math.cos(0.88);
 }
 function anyYellowBeamHitsMonster(m){
  const mx=m.group.position.x,mz=m.group.position.z;
@@ -534,21 +537,22 @@ function updateMonsters(dt,now){
   if(m.eliminated){
    if(now<m.hiddenUntil)continue;
    const home=cellPos(m.homeX,m.homeZ);m.group.position.set(home.x,0,home.z);
-   m.nextX=m.homeX;m.nextZ=m.homeZ;m.repathAt=0;m.hiddenUntil=0;m.exposure=0;m.eliminated=false;m.aggroTargetId=null;m.group.visible=true;
+   m.nextX=m.homeX;m.nextZ=m.homeZ;m.repathAt=0;m.hiddenUntil=0;m.exposure=0;m.lastYellowHitAt=0;m.eliminated=false;m.aggroTargetId=null;m.group.visible=true;
   }
   m.group.visible=true;
   // Any player's yellow beam can freeze and eliminate a monster, chased or not.
   if(anyYellowBeamHitsMonster(m)){
    m.exposure=(m.exposure||0)+dt;
+   m.lastYellowHitAt=now;
    m.nextX=cellFromWorld(m.group.position.x,m.group.position.z)[0];
    m.nextZ=cellFromWorld(m.group.position.x,m.group.position.z)[1];
    m.repathAt=now+180;
    if(m.exposure>=3){
-    m.eliminated=true;m.group.visible=false;m.hiddenUntil=now+120000;m.exposure=0;m.aggroTargetId=null;
+    m.eliminated=true;m.group.visible=false;m.hiddenUntil=now+120000;m.exposure=0;m.lastYellowHitAt=0;m.aggroTargetId=null;
     if(online&&roomChannel)roomChannel.send({type:'broadcast',event:'monsters',payload:{monster_state:monsters.map(v=>({x:v.group.position.x,z:v.group.position.z,yaw:v.group.rotation.y,eliminated:!!v.eliminated,hiddenUntil:v.hiddenUntil,aggroTargetId:v.aggroTargetId}))}});
    }
    continue;
-  }else m.exposure=0;
+  }else if(!m.lastYellowHitAt||now-m.lastYellowHitAt>450){m.exposure=0;}
   // A monster only becomes aggressive toward a player who approaches that monster.
   // Each monster keeps its own target; other monsters do not inherit that pursuit.
   let chosen=targets.find(p=>p.id===m.aggroTargetId);
@@ -626,7 +630,7 @@ function animate(now){requestAnimationFrame(animate);let dt=Math.min((now-last)/
   if(lootChest){const p=cellPos(lootChest.x,lootChest.z),dist=Math.hypot(camera.position.x-p.x,camera.position.z-p.z);if(dist<3.25)nearby.push({kind:'chest',data:lootChest,dist});if(dist<best){best=dist;nearest={kind:'chest',data:lootChest}}}
   for(const l of wallLamps){if(l.powered)continue;const p=cellPos(l.x,l.z),dist=Math.hypot(camera.position.x-p.x,camera.position.z-p.z);if(dist<3.25)nearby.push({kind:'lamp',data:l,dist});if(dist<best){best=dist;nearest={kind:'lamp',data:l}}}
   if(!online|| (isHost&&onlineRoom?.status==='playing'))updateMonsters(dt,now);
-  const warning=monsters.some(m=>!m.eliminated&&m.group.visible&&m.aggroTargetId===playerId);document.getElementById('monsterWarning').style.display=warning?'block':'none';
+  const warning=monsters.some(m=>!m.eliminated&&m.group.visible&&String(m.aggroTargetId||'')===String(playerId));document.getElementById('monsterWarning').style.display=warning?'block':'none';
   const actions=document.getElementById('interactionActions');
   const actionSignature=nearby.map(o=>o.kind+':'+o.data.x+':'+o.data.z+':'+(o.data.opened?'o':'c')).sort().join('|');
   const labels={drawer:o=>o.opened?'TUTUP LACI':'BUKA LACI',door:()=> 'BUKA PINTU',lamp:()=> 'NYALAKAN LAMPU',chest:()=> 'LOOTING'};
