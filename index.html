@@ -508,6 +508,8 @@ function hasLineToMonster(m){
 }
 async function awaitRoomGameOver(){await writeRoom({status:'gameover',game_over:true});roomChannel?.send({type:'broadcast',event:'state',payload:{caught:true}})}
 function updateMonsters(dt,now){
+ // Jangan jalankan AI atau deteksi tabrakan selama lobby/menunggu pemain.
+ if(online&&onlineRoom?.status!=='playing')return;
  if(online&&!isHost)return; // Host menjalankan satu AI otoritatif; semua pemain tetap masuk daftar target.
  const targets=[{id:playerId,x:camera.position.x,z:camera.position.z,local:true}];
  if(online)for(const [id,g] of remotePlayers){const p=g.userData.targetPos;if(p)targets.push({id,x:p.x,z:p.z,local:false});}
@@ -523,7 +525,7 @@ function updateMonsters(dt,now){
   if(dist>.16){const speed=m.returnHome?2.8:3.65,step=Math.min(dist,speed*dt);m.group.position.x+=dx/dist*step;m.group.position.z+=dz/dist*step;m.group.rotation.y=Math.atan2(dx,dz);}
   const caught=targets.find(p=>Math.hypot(m.group.position.x-p.x,m.group.position.z-p.z)<1.12);
   if(caught){
-   if(online){if(!gameEndingSent){gameEndingSent=true;won=true;endStateHandled=true;awaitRoomGameOver();}}
+   if(online){if(!gameEndingSent){gameEndingSent=true;showSharedGameOver();awaitRoomGameOver();}}
    else{won=true;const scare=document.getElementById('jumpscare');scare.classList.remove('show');void scare.offsetWidth;scare.classList.add('show');setTimeout(()=>{scare.classList.remove('show');document.getElementById('finishText').textContent='GAME OVER! Kamu tertangkap monster.';document.getElementById('finish').style.display='flex';},1450);}
    return;
   }
