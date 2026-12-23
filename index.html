@@ -145,22 +145,22 @@ function createRemote(id,name){
  const yellowLamp=new THREE.SpotLight(0xffc52e,95,36,Math.PI/3,.38,1);yellowLamp.position.set(.12,1.55,0);yellowLamp.target.position.set(.12,1.35,-10);
  g.add(whiteLamp,whiteLamp.target,yellowLamp,yellowLamp.target);
  const whiteBeam=new THREE.Mesh(new THREE.ConeGeometry(3.2,10,24,1,true),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.22,depthWrite:false,side:THREE.DoubleSide}));
- whiteBeam.rotation.x=-Math.PI/2;whiteBeam.position.set(-.12,1.45,-5);whiteBeam.visible=false;g.add(whiteBeam);
+ whiteBeam.rotation.x=Math.PI/2;whiteBeam.position.set(-.12,1.45,-5);whiteBeam.visible=false;g.add(whiteBeam);
  const yellowBeam=new THREE.Mesh(new THREE.ConeGeometry(3.2,10,24,1,true),new THREE.MeshBasicMaterial({color:0xffc52e,transparent:true,opacity:.24,depthWrite:false,side:THREE.DoubleSide}));
- yellowBeam.rotation.x=-Math.PI/2;yellowBeam.position.set(.12,1.45,-5);yellowBeam.visible=false;g.add(yellowBeam);
+ yellowBeam.rotation.x=Math.PI/2;yellowBeam.position.set(.12,1.45,-5);yellowBeam.visible=false;g.add(yellowBeam);
  const tc=document.createElement('canvas');tc.width=512;tc.height=128;const tx=tc.getContext('2d');tx.fillStyle='#fff';tx.font='bold 48px system-ui';tx.textAlign='center';tx.strokeStyle='#07101b';tx.lineWidth=8;tx.strokeText(String(name||'Pemain').slice(0,18),256,78);tx.fillText(String(name||'Pemain').slice(0,18),256,78);
  const tag=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(tc),transparent:true,depthTest:false}));tag.position.y=2.35;tag.scale.set(2.8,.7,1);g.add(tag);
- g.userData={body,whiteLamp,yellowLamp,whiteBeam,yellowBeam,targetPos:new THREE.Vector3(),yaw:0,name};remoteGroup.add(g);remotePlayers.set(id,g);return g;
+ g.userData={body,whiteLamp,yellowLamp,whiteBeam,yellowBeam,targetPos:new THREE.Vector3(),yaw:0,pitch:0,yellowOn:false,name};remoteGroup.add(g);remotePlayers.set(id,g);return g;
 }
-function broadcastMyPosition(){if(!online||!roomChannel)return;roomChannel.send({type:'broadcast',event:'pos',payload:{id:playerId,nickname,x:camera.position.x,z:camera.position.z,yaw,flashOn:flashOn&&whiteCharge>0,yellowOn:yellowOn&&yellowCharge>0}})}
+function broadcastMyPosition(){if(!online||!roomChannel)return;roomChannel.send({type:'broadcast',event:'pos',payload:{id:playerId,nickname,x:camera.position.x,z:camera.position.z,yaw,pitch,flashOn:flashOn&&whiteCharge>0,yellowOn:yellowOn&&yellowCharge>0}})}
 function updateRemote(payload){
  if(!payload||payload.id===playerId)return;
  const g=remotePlayers.get(payload.id)||createRemote(payload.id,payload.nickname||'Pemain');
  const px=Number(payload.x),pz=Number(payload.z);if(Number.isFinite(px)&&Number.isFinite(pz))g.userData.targetPos.set(px,0,pz);
- g.userData.yaw=Number(payload.yaw)||0;
+ g.userData.yaw=Number(payload.yaw)||0;g.userData.pitch=Number(payload.pitch)||0;
  const white=!!(payload.flashOn??payload.flash_on),yellow=!!(payload.yellowOn??payload.yellow_on);
  g.userData.whiteLamp.visible=white;g.userData.whiteLamp.intensity=white?95:0;g.userData.whiteBeam.visible=white;
- g.userData.yellowLamp.visible=yellow;g.userData.yellowLamp.intensity=yellow?95:0;g.userData.yellowBeam.visible=yellow;
+ g.userData.yellowLamp.visible=yellow;g.userData.yellowLamp.intensity=yellow?95:0;g.userData.yellowBeam.visible=yellow;g.userData.yellowOn=yellow;
  g.userData.body.material.color.set(white||yellow?0x77c9ff:0x4d9bce);
 }
 function showOnlineWelcome(){welcomeActive=false;welcomePending=true;welcomeDelay=.15;welcomeTransition=false;welcomePaused=false;welcomeRemaining=5;document.body.classList.add('intro-active');const w=document.getElementById('welcome');w.style.display='none';w.classList.remove('fading');document.getElementById('learnBtn').textContent='PELAJARI'}
@@ -355,7 +355,7 @@ function rebuild(){
   const body=new THREE.Mesh(new THREE.CapsuleGeometry(.38,.82,4,8),dark);body.position.y=1.05;g.add(body);
   for(const exx of [-.14,.14]){const e=new THREE.Mesh(new THREE.SphereGeometry(.065,8,8),eye);e.position.set(exx,1.43,-.32);g.add(e)}
   g.position.set(p.x,0,p.z);world.add(g);
-  monsters.push({group:g,homeX:x,homeZ:z,x,z,hiddenUntil:0,exposure:0,nextX:x,nextZ:z,repathAt:0,returnHome:false});
+  monsters.push({group:g,homeX:x,homeZ:z,x,z,hiddenUntil:0,exposure:0,nextX:x,nextZ:z,repathAt:0,returnHome:false,aggroTargetId:null});
  }
  // Spawn marker blue and exit beacon.
  const sp=cellPos(1,1);camera.position.set(sp.x,1.65,sp.z);
@@ -497,33 +497,89 @@ function findPath(sx,sz,tx,tz){
  let cur=[tx,tz],path=[];while(cur&&!(cur[0]===sx&&cur[1]===sz)){path.push(cur);cur=prev.get(keyAt(cur[0],cur[1]));}
  path.reverse();return {next:path[0]||null,length:path.length};
 }
-function playerInSafeLight(){
- return wallLamps.some(l=>l.powered&&Math.hypot(camera.position.x-cellPos(l.x,l.z).x,camera.position.z-cellPos(l.x,l.z).z)<5.8);
+function playerInSafeLightAt(x,z){
+ return wallLamps.some(l=>l.powered&&Math.hypot(x-cellPos(l.x,l.z).x,z-cellPos(l.x,l.z).z)<5.8);
 }
-function hasLineToMonster(m){
- const a=cellFromWorld(camera.position.x,camera.position.z),b=cellFromWorld(m.group.position.x,m.group.position.z);
+function hasLineBetween(ax,az,bx,bz){
+ const a=cellFromWorld(ax,az),b=cellFromWorld(bx,bz);
  let x=a[0],z=a[1],dx=Math.abs(b[0]-x),sx=x<b[0]?1:-1,dz=-Math.abs(b[1]-z),sz=z<b[1]?1:-1,err=dx+dz;
  while(!(x===b[0]&&z===b[1])){let e=2*err;if(e>=dz){err+=dz;x+=sx}if(e<=dx){err+=dx;z+=sz}if(x===b[0]&&z===b[1])break;if(grid[z]?.[x]===1)return false;}
  return true;
 }
+function beamHitsPoint(origin,yawValue,pitchValue,tx,ty,tz,maxDistance=23){
+ const dx=tx-origin.x,dy=ty-origin.y,dz=tz-origin.z,dist=Math.hypot(dx,dy,dz);
+ if(dist<.01||dist>maxDistance)return false;
+ const dir=new THREE.Vector3(0,0,-1).applyEuler(new THREE.Euler(pitchValue||0,yawValue||0,0,'YXZ')).normalize();
+ const to=new THREE.Vector3(dx,dy,dz).normalize();
+ return dir.dot(to)>=Math.cos(Math.PI/4.4)&&hasLineBetween(origin.x,origin.z,tx,tz);
+}
+function anyYellowBeamHitsMonster(m){
+ const mx=m.group.position.x,mz=m.group.position.z;
+ if(yellowOn&&yellowCharge>0&&beamHitsPoint(camera.position,yaw,pitch,mx,1.1,mz))return true;
+ if(online){
+  for(const g of remotePlayers.values()){
+   if(g.userData.yellowOn&&beamHitsPoint({x:g.position.x,y:1.55,z:g.position.z},g.userData.yaw,g.userData.pitch,mx,1.1,mz))return true;
+  }
+ }
+ return false;
+}
 async function awaitRoomGameOver(){await writeRoom({status:'gameover',game_over:true});roomChannel?.send({type:'broadcast',event:'state',payload:{caught:true}})}
 function updateMonsters(dt,now){
- // Jangan jalankan AI atau deteksi tabrakan selama lobby/menunggu pemain.
+ // AI hanya dijalankan host saat permainan online sudah dimulai.
  if(online&&onlineRoom?.status!=='playing')return;
- if(online&&!isHost)return; // Host menjalankan satu AI otoritatif; semua pemain tetap masuk daftar target.
+ if(online&&!isHost)return;
  const targets=[{id:playerId,x:camera.position.x,z:camera.position.z,local:true}];
  if(online)for(const [id,g] of remotePlayers){const p=g.userData.targetPos;if(p)targets.push({id,x:p.x,z:p.z,local:false});}
  for(const m of monsters){
-  if(m.eliminated){if(now<m.hiddenUntil)continue;const home=cellPos(m.homeX,m.homeZ);m.group.position.set(home.x,0,home.z);m.nextX=m.homeX;m.nextZ=m.homeZ;m.repathAt=0;m.hiddenUntil=0;m.exposure=0;m.eliminated=false;m.group.visible=true;}
+  if(m.eliminated){
+   if(now<m.hiddenUntil)continue;
+   const home=cellPos(m.homeX,m.homeZ);m.group.position.set(home.x,0,home.z);
+   m.nextX=m.homeX;m.nextZ=m.homeZ;m.repathAt=0;m.hiddenUntil=0;m.exposure=0;m.eliminated=false;m.aggroTargetId=null;m.group.visible=true;
+  }
   m.group.visible=true;
-  let chosen=targets[0],chosenRoute=null,best=Infinity;
-  const here=cellFromWorld(m.group.position.x,m.group.position.z);
-  for(const p of targets){const c=cellFromWorld(p.x,p.z);const route=findPath(here[0],here[1],c[0],c[1]);const d=route?route.length:Infinity;if(d<best){best=d;chosen=p;chosenRoute=route;}}
-  const targetInSafeLight=wallLamps.some(l=>l.powered&&Math.hypot(chosen.x-cellPos(l.x,l.z).x,chosen.z-cellPos(l.x,l.z).z)<5.8);
-  if(now>=m.repathAt){m.returnHome=!!targetInSafeLight||!chosenRoute;const step=m.returnHome?null:chosenRoute?.next;m.nextX=m.returnHome?m.homeX:(step?step[0]:chosen.homeX??m.homeX);m.nextZ=m.returnHome?m.homeZ:(step?step[1]:chosen.homeZ??m.homeZ);m.repathAt=now+250;}
+  // Any player's yellow beam can freeze and eliminate a monster, chased or not.
+  if(anyYellowBeamHitsMonster(m)){
+   m.exposure=(m.exposure||0)+dt;
+   m.nextX=cellFromWorld(m.group.position.x,m.group.position.z)[0];
+   m.nextZ=cellFromWorld(m.group.position.x,m.group.position.z)[1];
+   m.repathAt=now+180;
+   if(m.exposure>=3){
+    m.eliminated=true;m.group.visible=false;m.hiddenUntil=now+12000;m.aggroTargetId=null;
+    if(online&&roomChannel)roomChannel.send({type:'broadcast',event:'monsters',payload:{monster_state:monsters.map(v=>({x:v.group.position.x,z:v.group.position.z,yaw:v.group.rotation.y,eliminated:!!v.eliminated,hiddenUntil:v.hiddenUntil}))}});
+   }
+   continue;
+  }else m.exposure=0;
+  // A monster only becomes aggressive toward a player who approaches that monster.
+  // Each monster keeps its own target; other monsters do not inherit that pursuit.
+  let chosen=targets.find(p=>p.id===m.aggroTargetId);
+  if(!chosen){
+   m.aggroTargetId=null;
+   let nearestTarget=null,nearestDist=8.5;
+   for(const p of targets){
+    const d=Math.hypot(p.x-m.group.position.x,p.z-m.group.position.z);
+    if(d<nearestDist&&hasLineBetween(m.group.position.x,m.group.position.z,p.x,p.z)){nearestDist=d;nearestTarget=p;}
+   }
+   if(nearestTarget){chosen=nearestTarget;m.aggroTargetId=chosen.id;}
+  }
+  if(!chosen){
+   // Return home when nobody has approached this particular monster.
+   m.returnHome=true;
+   if(now>=m.repathAt){m.nextX=m.homeX;m.nextZ=m.homeZ;m.repathAt=now+500;}
+  }else{
+   const here=cellFromWorld(m.group.position.x,m.group.position.z),c=cellFromWorld(chosen.x,chosen.z);
+   const route=findPath(here[0],here[1],c[0],c[1]);
+   const targetInSafeLight=playerInSafeLightAt(chosen.x,chosen.z);
+   if(now>=m.repathAt){
+    m.returnHome=!!targetInSafeLight||!route;
+    const step=m.returnHome?null:route?.next;
+    m.nextX=m.returnHome?m.homeX:(step?step[0]:c[0]);
+    m.nextZ=m.returnHome?m.homeZ:(step?step[1]:c[1]);
+    m.repathAt=now+250;
+   }
+  }
   const dest=cellPos(m.nextX,m.nextZ),dx=dest.x-m.group.position.x,dz=dest.z-m.group.position.z,dist=Math.hypot(dx,dz);
   if(dist>.16){const speed=m.returnHome?2.8:3.65,step=Math.min(dist,speed*dt);m.group.position.x+=dx/dist*step;m.group.position.z+=dz/dist*step;m.group.rotation.y=Math.atan2(dx,dz);}
-  const caught=targets.find(p=>Math.hypot(m.group.position.x-p.x,m.group.position.z-p.z)<1.12);
+  const caught=chosen&&m.aggroTargetId===chosen.id&&Math.hypot(m.group.position.x-chosen.x,m.group.position.z-chosen.z)<1.12;
   if(caught){
    if(online){if(!gameEndingSent){gameEndingSent=true;showSharedGameOver();awaitRoomGameOver();}}
    else{won=true;const scare=document.getElementById('jumpscare');scare.classList.remove('show');void scare.offsetWidth;scare.classList.add('show');setTimeout(()=>{scare.classList.remove('show');document.getElementById('finishText').textContent='GAME OVER! Kamu tertangkap monster.';document.getElementById('finish').style.display='flex';},1450);}
@@ -570,17 +626,17 @@ function animate(now){requestAnimationFrame(animate);let dt=Math.min((now-last)/
   if(lootChest){const p=cellPos(lootChest.x,lootChest.z),dist=Math.hypot(camera.position.x-p.x,camera.position.z-p.z);if(dist<3.25)nearby.push({kind:'chest',data:lootChest,dist});if(dist<best){best=dist;nearest={kind:'chest',data:lootChest}}}
   for(const l of wallLamps){if(l.powered)continue;const p=cellPos(l.x,l.z),dist=Math.hypot(camera.position.x-p.x,camera.position.z-p.z);if(dist<3.25)nearby.push({kind:'lamp',data:l,dist});if(dist<best){best=dist;nearest={kind:'lamp',data:l}}}
   if(!online|| (isHost&&onlineRoom?.status==='playing'))updateMonsters(dt,now);
-  const warning=monsters.some(m=>!m.eliminated&&m.group.visible&&!m.returnHome&&!playerInSafeLight()&&hasLineToMonster(m));document.getElementById('monsterWarning').style.display=warning?'block':'none';
+  const warning=monsters.some(m=>!m.eliminated&&m.group.visible&&m.aggroTargetId===playerId&&!playerInSafeLightAt(camera.position.x,camera.position.z));document.getElementById('monsterWarning').style.display=warning?'block':'none';
   const actions=document.getElementById('interactionActions');
   const actionSignature=nearby.map(o=>o.kind+':'+o.data.x+':'+o.data.z+':'+(o.data.opened?'o':'c')).sort().join('|');
   const labels={drawer:o=>o.opened?'TUTUP LACI':'BUKA LACI',door:()=> 'BUKA PINTU',lamp:()=> 'NYALAKAN LAMPU',chest:()=> 'LOOTING'};
   if(actions.dataset.signature!==actionSignature){actions.replaceChildren();actions.dataset.signature=actionSignature;nearby.sort((a,b)=>a.dist-b.dist).forEach(o=>{const b=document.createElement('button');b.textContent=labels[o.kind](o.data);b.style.pointerEvents='auto';b.onclick=e=>{e.preventDefault();e.stopPropagation();nearest=o;interact()};actions.appendChild(b)})}
   let ib=document.getElementById('interactBtn');ib.style.display='none';
   let exit=doors.find(d=>d.exit);let ep=cellPos(exit.x,exit.z);if(exit.unlocked&&Math.hypot(camera.position.x-ep.x,camera.position.z-ep.z)<2.2){won=true;if(online){writeRoom({status:'finished'}).then(()=>roomChannel?.send({type:'broadcast',event:'state',payload:{won:true}}));showSharedWin()}else{document.getElementById('finishText').textContent='🏆 MAP '+mapNo+' / 100 selesai. Tekan tombol untuk memilih map acak baru.';document.getElementById('finish').style.display='flex';}}
-  revealMap();mapTick+=dt;if(mapTick>.5){drawMap();mapTick=0}if(online){netTick+=dt;if(netTick>.06){netTick=0;roomChannel?.send({type:'broadcast',event:'pos',payload:{id:playerId,nickname,x:camera.position.x,z:camera.position.z,yaw,flashOn:flashOn&&whiteCharge>0,yellowOn:yellowOn&&yellowCharge>0}});}if(isHost&&onlineRoom?.status==='playing'&&now-lastMonsterSync>250){lastMonsterSync=now;const monster_state=monsters.map(m=>({x:m.group.position.x,z:m.group.position.z,yaw:m.group.rotation.y,eliminated:!!m.eliminated}));roomChannel?.send({type:'broadcast',event:'monsters',payload:{monster_state}});writeRoom({monster_state});}if(onlineRoom?.status==='playing'&&now-lastRoomWrite>3500){lastRoomWrite=now;(async()=>{const {data}=await supabase.from('maze_rooms').select('explored').eq('code',roomCode).single();const union=[...new Set([...(data?.explored||[]),...sharedExplored,...explored])];sharedExplored=new Set(union);await writeRoom({explored:union});})();}}
+  revealMap();mapTick+=dt;if(mapTick>.5){drawMap();mapTick=0}if(online){netTick+=dt;if(netTick>.06){netTick=0;roomChannel?.send({type:'broadcast',event:'pos',payload:{id:playerId,nickname,x:camera.position.x,z:camera.position.z,yaw,pitch,flashOn:flashOn&&whiteCharge>0,yellowOn:yellowOn&&yellowCharge>0}});}if(isHost&&onlineRoom?.status==='playing'&&now-lastMonsterSync>250){lastMonsterSync=now;const monster_state=monsters.map(m=>({x:m.group.position.x,z:m.group.position.z,yaw:m.group.rotation.y,eliminated:!!m.eliminated}));roomChannel?.send({type:'broadcast',event:'monsters',payload:{monster_state}});writeRoom({monster_state});}if(onlineRoom?.status==='playing'&&now-lastRoomWrite>3500){lastRoomWrite=now;(async()=>{const {data}=await supabase.from('maze_rooms').select('explored').eq('code',roomCode).single();const union=[...new Set([...(data?.explored||[]),...sharedExplored,...explored])];sharedExplored=new Set(union);await writeRoom({explored:union});})();}}
  }
  if(online){if(now-lastHeartbeat>5000){lastHeartbeat=now;supabase.from('maze_players').update({last_seen:new Date().toISOString(),x:camera.position.x,z:camera.position.z,yaw,pitch,flash_on:flashOn&&whiteCharge>0}).eq('id',playerId).then(({error})=>{if(error)console.warn('Heartbeat pemain:',error.message)});refreshOnlineInfo();syncPlayerList()}if(roomRemaining()<=0&&onlineRoom?.status==='waiting')expireOnlineRoom();if(isHost&&onlineRoom?.status==='waiting'){const count=remotePlayers.size+1;document.getElementById('hostStart').style.display=count>1?'block':'none';document.getElementById('hostStart').disabled=count<2}}
- for(const g of remotePlayers.values()){const alpha=1-Math.exp(-12*dt);g.position.lerp(g.userData.targetPos,alpha);g.rotation.y+=Math.atan2(Math.sin(g.userData.yaw-g.rotation.y),Math.cos(g.userData.yaw-g.rotation.y))*alpha;g.userData.whiteLamp.target.updateMatrixWorld(true);g.userData.yellowLamp.target.updateMatrixWorld(true);}if(online&&!isHost&&onlineRoom?.status==='playing'){for(const m of monsters){if(m.netTarget){const a=1-Math.exp(-10*dt);m.group.position.lerp(m.netTarget,a);m.group.rotation.y+=Math.atan2(Math.sin((m.netYaw||0)-m.group.rotation.y),Math.cos((m.netYaw||0)-m.group.rotation.y))*a;}}}
+ for(const g of remotePlayers.values()){const alpha=1-Math.exp(-12*dt);g.position.lerp(g.userData.targetPos,alpha);g.rotation.y+=Math.atan2(Math.sin(g.userData.yaw-g.rotation.y),Math.cos(g.userData.yaw-g.rotation.y))*alpha;g.userData.whiteLamp.target.position.set(-.12,1.55+Math.sin(g.userData.pitch)*9,-Math.cos(g.userData.pitch)*9);g.userData.yellowLamp.target.position.set(.12,1.55+Math.sin(g.userData.pitch)*9,-Math.cos(g.userData.pitch)*9);g.userData.whiteBeam.rotation.set(Math.PI/2+g.userData.pitch,0,0);g.userData.yellowBeam.rotation.set(Math.PI/2+g.userData.pitch,0,0);g.userData.whiteLamp.target.updateMatrixWorld(true);g.userData.yellowLamp.target.updateMatrixWorld(true);}if(online&&!isHost&&onlineRoom?.status==='playing'){for(const m of monsters){if(m.netTarget){const a=1-Math.exp(-10*dt);m.group.position.lerp(m.netTarget,a);m.group.rotation.y+=Math.atan2(Math.sin((m.netYaw||0)-m.group.rotation.y),Math.cos((m.netYaw||0)-m.group.rotation.y))*a;}}}
  renderer.render(scene,camera);
 }
 rebuild();renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();requestAnimationFrame(animate);
